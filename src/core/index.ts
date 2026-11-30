@@ -1,7 +1,7 @@
 import {deleteCookie, getCookie, setCookie} from '../cookies';
 import {config} from './config/config';
 import api from "./api";
-import u, {canStringify, log, logError, generateSHA256, getAmplitudeId, buildStripeMetadata, setFacebookExternalId} from "../utils";
+import u, {canStringify, log, logError, generateSHA256, getAmplitudeId, buildStripeMetadata, setFacebookExternalId, clearFacebookExternalId} from "../utils";
 import {
     VariableDataAttribute,
     DeepLinkURL,
@@ -11,6 +11,8 @@ import {
     UserCookieDuration,
     ProductionUserIdKey,
     DebugUserIdKey,
+    ProductionDeviceIdKey,
+    DebugDeviceIdKey,
     SelectedBundleIndex,
     UpsellButtonAttribute,
     PaymentProviderKey
@@ -61,6 +63,10 @@ export default class ApphudSDK implements Apphud {
     private _currentBundle: ProductBundle | undefined = undefined
     private _currentCustomer: CustomerSetup | undefined = undefined
     private userID: string | undefined = undefined
+    // Stays the same when updateUserID() changes the user ID, so the backend finds
+    // the same customer by device_id and renames it. Older SDK versions sent
+    // device_id = user_id, so for existing visitors it starts as the user ID.
+    private deviceID: string | undefined = undefined
     private hashedUserID: string | undefined = undefined
     private isReady: boolean = false
     private queue: ApphudFunc[] = []
@@ -136,12 +142,16 @@ export default class ApphudSDK implements Apphud {
 
         this.isInitialized = true;
 
-        const cookieKey = config.debug ? DebugUserIdKey : ProductionUserIdKey;
-        this.userID = getCookie(cookieKey) || undefined;
+        const cookieKey = this.userIdCookieKey();
+        const userIDFromCookie = getCookie(cookieKey) || undefined;
+        this.userID = userIDFromCookie;
+
+        let userIDFromURL: string | undefined = undefined;
 
         if (!this.userID) {
             // Try to get user ID from URL parameters
-            this.userID = u.getUrlParameter('user_id') || u.getUrlParameter('userId') || undefined;
+            userIDFromURL = u.getUrlParameter('user_id') || u.getUrlParameter('userId') || undefined;
+            this.userID = userIDFromURL;
         }
 
         if (!this.userID) {
@@ -159,9 +169,23 @@ export default class ApphudSDK implements Apphud {
             setCookie(cookieKey, this.userID, UserCookieDuration);
         }
 
+        // The device ID cookie is used only together with the user ID cookie. Without the
+        // user ID cookie the visitor is new, so the device ID is new too. A visitor from an
+        // older SDK version has no device ID cookie: device_id = user_id, as before.
+        // A user ID from the URL is a known user (e.g. the app opened the page), so the device ID
+        // differs from it: updateUserID() then does not rename that user's customer.
+        if (userIDFromCookie) {
+            this.deviceID = getCookie(this.deviceIdCookieKey()) || this.userID;
+        } else if (userIDFromURL) {
+            this.deviceID = u.generateId();
+        } else {
+            this.deviceID = this.userID;
+        }
+        this.saveDeviceID();
+
         this.hashedUserID = await generateSHA256(this.userID);
 
-        if (!config.disableFacebookExternalId) {
+        if (this.shouldSetFacebookExternalId()) {
             setFacebookExternalId(this.hashedUserID);
         }
 
@@ -229,8 +253,162 @@ export default class ApphudSDK implements Apphud {
             return this.userID;
         }
 
-        const cookieKey = config.debug ? DebugUserIdKey : ProductionUserIdKey;
-        return getCookie(cookieKey) || undefined;
+        return getCookie(this.userIdCookieKey()) || undefined;
+    }
+
+    /**
+     * Change the user ID of the current visitor, e.g. after login. Same as updateUserID in the mobile SDKs.
+     *
+     * The SDK keeps the device ID and registers the customer with the new user ID. If no customer has
+     * that user ID yet, the backend renames the current one, so attribution, email and purchases stay on it.
+     * If the visitor already has a user ID from an earlier updateUserID() call (another account logs in
+     * in the same browser), the SDK starts a new device ID instead, so the other account's customer is
+     * not renamed.
+     *
+     * Runs after the SDK registered the visitor. Await it before other SDK calls (paymentForm, setEmail,
+     * track): calls made while the request is in flight are not guaranteed to wait for it. The promise
+     * does not reject: if the request fails, the new user ID is saved anyway and the SDK sends it with
+     * the next registration.
+     * @param userId - new user ID, e.g. your own user ID from login
+     */
+    public updateUserID(userId: string): Promise<void> {
+        this.checkInitialization();
+
+        const newUserID = typeof userId === "string" ? userId.trim() : "";
+
+        if (!newUserID) {
+            logError("updateUserID: user ID must be a non-empty string", true);
+            return Promise.resolve();
+        }
+
+        return new Promise<void>((resolve) => {
+            this.ready(async (): Promise<void> => {
+                if (newUserID === this.userID) {
+                    resolve();
+                    return;
+                }
+
+                // stay not ready until the customer is saved, so calls queued behind this one wait for it
+                this.isReady = false;
+
+                try {
+                    await this.applyUserID(newUserID);
+                } catch (e: any) {
+                    logError(e as Error);
+                } finally {
+                    this.setReady();
+                    resolve();
+                }
+            });
+        });
+    }
+
+    private async applyUserID(newUserID: string): Promise<void> {
+        const previousUserID = this.userID;
+        const previousCustomerID = this.user?.id;
+        const anotherAccount = this.isIdentified();
+
+        log("updateUserID", previousUserID, "->", newUserID, anotherAccount ? "(new device)" : "(rename)");
+
+        if (anotherAccount) {
+            this.deviceID = u.generateId();
+            this.saveDeviceID();
+        }
+
+        this.userID = newUserID;
+
+        if (!config.disableCookies) {
+            setCookie(this.userIdCookieKey(), newUserID, UserCookieDuration);
+        }
+
+        if (!anotherAccount) {
+            // Queued events of the previous user ID would reach the backend after the rename,
+            // when no customer has that user ID any more
+            this.retagQueuedEvents(previousUserID);
+        }
+
+        this.hashedUserID = await generateSHA256(newUserID);
+
+        // The Meta pixel takes external_id once per page load: if it already has one, this does nothing,
+        // and the next page load sets sha256(new user ID) from the cookie
+        if (this.shouldSetFacebookExternalId()) {
+            setFacebookExternalId(this.hashedUserID);
+        }
+
+        const user = await this.createUser(null, false);
+
+        if (user) {
+            this.user = user;
+
+            if (previousCustomerID && user.id !== previousCustomerID) {
+                // Forms keep the customer they were created for; the next paymentForm() call creates new ones
+                this.resetCheckoutState();
+            }
+
+            this.setPlacementsAndProducts();
+            this.setPaymentProvider();
+        }
+    }
+
+    /**
+     * The user ID was set by updateUserID(): it differs from the device ID.
+     * @private
+     */
+    private isIdentified(): boolean {
+        return !!this.userID && !!this.deviceID && this.userID !== this.deviceID;
+    }
+
+    private shouldSetFacebookExternalId(): boolean {
+        if (config.disableFacebookExternalId) return false;
+        if (config.facebookExternalIdAfterUpdateUserID) return this.isIdentified();
+        return true;
+    }
+
+    private userIdCookieKey(): string {
+        return config.debug ? DebugUserIdKey : ProductionUserIdKey;
+    }
+
+    private deviceIdCookieKey(): string {
+        return config.debug ? DebugDeviceIdKey : ProductionDeviceIdKey;
+    }
+
+    private saveDeviceID(): void {
+        if (!config.disableCookies && this.deviceID) {
+            setCookie(this.deviceIdCookieKey(), this.deviceID, UserCookieDuration);
+        }
+    }
+
+    /**
+     * Move queued events of the previous user ID to the current one
+     * @private
+     */
+    private retagQueuedEvents(previousUserID: string | undefined): void {
+        if (!previousUserID) return;
+
+        let changed = false;
+
+        this.eventQueue.forEach((event) => {
+            if (event.user_id === previousUserID) {
+                event.user_id = this.userID;
+                event.device_id = this.deviceID;
+                changed = true;
+            }
+        });
+
+        if (changed) {
+            this.saveEventQueue();
+        }
+    }
+
+    /**
+     * Forget payment forms and the Stripe customer of the previous Apphud customer
+     * @private
+     */
+    private resetCheckoutState(): void {
+        // Mounted forms keep the previous customer: stop them before dropping
+        this.formBuilders.forEach((builder) => builder.cleanupAll());
+        this.formBuilders.clear();
+        this._currentCustomer = undefined;
     }
 
     /**
@@ -244,14 +422,34 @@ export default class ApphudSDK implements Apphud {
     }
 
     /**
-     * Reset everything. Remove User ID from cookies and flush events queue
+     * Reset everything. Remove User ID and Device ID from cookies and memory and flush events queue.
+     * The next init() starts a new anonymous visitor. A Meta pixel external_id that is already set
+     * stays until the page reloads.
      */
     public reset(): boolean {
         this.checkInitialization();
 
         deleteCookie(ProductionUserIdKey);
         deleteCookie(DebugUserIdKey);
+        deleteCookie(ProductionDeviceIdKey);
+        deleteCookie(DebugDeviceIdKey);
         deleteCookie(EventsKey);
+        // the deep link belongs to the previous visitor's purchase
+        deleteCookie(DeepLinkURL);
+
+        this.userID = undefined;
+        this.deviceID = undefined;
+        this.hashedUserID = undefined;
+        this.user = undefined;
+        this.eventQueue = [];
+        this.resetCheckoutState();
+        clearFacebookExternalId();
+
+        // Calls made after reset() wait for the next init() to register the new visitor
+        this.isReady = false;
+        this.isPaywallShown = false;
+        this.isUpsellPaywallShown = false;
+        this.checkoutInitiatedKeys.clear();
 
         return true;
     }
@@ -285,7 +483,7 @@ export default class ApphudSDK implements Apphud {
         this.ready((): void => {
             const userId = this.getUserID();
             event.user_id = userId;
-            event.device_id = userId;
+            event.device_id = this.deviceID || userId;
 
             this.eventQueue.push(event);
             this.saveEventQueue();
@@ -323,10 +521,15 @@ export default class ApphudSDK implements Apphud {
      */
     private async initializeApp(initial: boolean = true, refreshPlacements: boolean = false): Promise<void> {
         if (refreshPlacements) {
-            const user = await this.createUser(null, false);
+            try {
+                const user = await this.createUser(null, false);
 
-            if (user)
-                this.user = user
+                if (user)
+                    this.user = user
+            } catch (e: any) {
+                // Still become ready below: otherwise queued calls (and awaited updateUserID) wait forever
+                logError(e as Error);
+            }
 
             this.setPlacementsAndProducts()
             this.setPaymentProvider()
@@ -723,7 +926,6 @@ export default class ApphudSDK implements Apphud {
         log("Prepare Attribution")
         const attribution: AttributionData = {}
         const queryParams = new URLSearchParams()
-        queryParams.append('device_id', this.getUserID()!)
 
         this.ready(async (): Promise<void> => {
             const urlParams = this.getQueryParamsAsJson()
@@ -770,6 +972,9 @@ export default class ApphudSDK implements Apphud {
                 if (fbp) queryParams.append('fbp', fbp)
                 if (fbc) queryParams.append('fbc', fbc)
             }
+
+            // read last: updateUserID() may start a new device ID while gtag is awaited
+            queryParams.set('device_id', this.deviceID || this.getUserID()!)
 
             this.setAttribution(queryParams.toString(), attribution);
         })
@@ -953,8 +1158,10 @@ export default class ApphudSDK implements Apphud {
         log("set ready")
         this.isReady = true;
 
+        // A callback can make the SDK not ready again (setEmail, updateUserID):
+        // the rest of the queue then waits for the next setReady()
         let callback;
-        while ((callback = this.queue.shift())) {
+        while (this.isReady && (callback = this.queue.shift())) {
             callback();
         }
 
@@ -988,7 +1195,7 @@ export default class ApphudSDK implements Apphud {
 
         return {
             events: [eventCopy],
-            device_id: event.device_id || userId,
+            device_id: event.device_id || this.deviceID || userId,
             user_id: userId,
         };
     }
@@ -1003,7 +1210,7 @@ export default class ApphudSDK implements Apphud {
         this.ready(async (): Promise<void> => {
             if (!event.user_id) {
                 event.user_id = this.getUserID();
-                event.device_id = event.device_id || event.user_id;
+                event.device_id = event.device_id || this.deviceID || event.user_id;
             }
 
             const payload = this.eventData(event);
@@ -1037,7 +1244,7 @@ export default class ApphudSDK implements Apphud {
     private async createUser(params: ApphudHash | null, ready: boolean): Promise<User | null> {
         this.isReady = ready;
 
-        if (!this.userID) {
+        if (!this.userID || !this.deviceID) {
             logError("User ID not available. Make sure init() was called first.", true);
             return null;
         }
@@ -1075,7 +1282,7 @@ export default class ApphudSDK implements Apphud {
             currency_code: u.getCurrencyCode(),
             country_iso_code: u.getCountryCode(),
             country_code: u.getCountryCode(),
-            device_id: this.userID!,
+            device_id: this.deviceID!,
             device_type: userAgent.getDevice().model ?? "unknown",
             device_family: userAgent.getDevice().model ?? "unknown",
             platform: "web2web",

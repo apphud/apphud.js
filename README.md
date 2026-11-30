@@ -44,6 +44,7 @@ await apphud.init({
 - `apiKey`: Your Apphud API key.
 - `debug`: Enables logging for debugging purposes.
 - `disableFacebookExternalId` (optional, default `false`): Do not pass `external_id` to the Meta pixel. See [Meta Pixel](#meta-pixel).
+- `facebookExternalIdAfterUpdateUserID` (optional, default `false`): Pass `external_id` to the Meta pixel only after [`updateUserID`](#update-user-id). See [Meta Pixel](#meta-pixel).
 
 ### Meta Pixel
 
@@ -54,6 +55,8 @@ If the page has the Meta pixel, the SDK passes `sha256(userID)` as `external_id`
 - Events sent before the SDK starts (such as the `PageView` of the pixel base code) have no `external_id`.
 - `Purchase` and `StartTrial` events have `eventID` equal to the transaction ID, the same `event_id` that the Conversions API uses, so Meta deduplicates them.
 - The SDK no longer sends the `ApphudInit` custom event.
+- After [`updateUserID`](#update-user-id) the SDK passes `sha256(new user ID)`. The pixel keeps the first `external_id` of the page, so if it already has the anonymous one, the new value applies from the next page load.
+- If visitors log in before they pay and the funnel continues without a page reload, set `facebookExternalIdAfterUpdateUserID: true`. Anonymous visitors then get no `external_id`, and `updateUserID` sets the first one on the page, so later events, including `Purchase`, have `sha256(user ID)`.
 
 ---
 
@@ -97,6 +100,23 @@ saveEmailButton.addEventListener('click', async () => {
   await apphud.setEmail(emailInput.value);
 });
 ```
+
+### Update User ID
+
+When a visitor logs in, call `updateUserID` with your own user ID. Then the mobile SDK can call `updateUserID` with the same ID, and the app finds the web purchase.
+
+```javascript
+await apphud.updateUserID(myUser.id);
+```
+
+- The SDK keeps the device ID and saves the customer with the new user ID. If no customer has this user ID yet, Apphud renames the current customer: attribution, email and purchases stay on it.
+- If the visitor already has a user ID from an earlier `updateUserID` call (another account logs in in the same browser), the SDK starts a new device ID, so the other account's customer is not renamed.
+- Await `updateUserID` before other SDK calls (`paymentForm`, `setEmail`, `track`) and before you leave the page (`location.href = ...`). Calls made while the request is in flight are not guaranteed to wait for it, and leaving the page cancels it.
+- Call `paymentForm()` after `updateUserID`, so the purchase goes to the customer with the new user ID. If the customer changes (a customer with this user ID already existed), forms shown earlier are closed: call `paymentForm()` again.
+- A user ID from the URL (`?user_id=`) counts as a known user: a later `updateUserID` with another ID does not rename that user's customer.
+- The promise does not reject. If the request fails, the new user ID is saved in the cookie and the SDK sends it on the next start.
+- The user ID and device ID are saved in separate cookies for production and for `debug: true`. Start the SDK with the same `debug` value on every page of the funnel, including OAuth callback pages.
+- `reset()` deletes the user ID and the device ID: the next `init()` starts a new anonymous visitor. SDK calls made after `reset()` wait for that `init()`.
 
 ---
 

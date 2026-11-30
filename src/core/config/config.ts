@@ -13,4 +13,5 @@ export const config: Config = {
     headers: {},
     disableCookies: false,
     disableFacebookExternalId: false,
+    facebookExternalIdAfterUpdateUserID: false,
 };

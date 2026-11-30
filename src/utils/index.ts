@@ -458,6 +458,14 @@ export const setFacebookExternalId = (externalId: string): void => {
     attempt();
 }
 
+/**
+ * Drop an external_id that is not yet set on the pixel (after reset()).
+ * A value the pixel already has stays until the page reloads.
+ */
+export const clearFacebookExternalId = (): void => {
+    pendingFacebookExternalId = null;
+}
+
 export default {
     sleep,
     cleanObject,

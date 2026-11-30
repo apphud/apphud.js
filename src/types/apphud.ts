@@ -135,6 +135,14 @@ export interface Apphud {
     getUserID: () => string | undefined;
 
     /**
+     * Changes the user ID of the current visitor, e.g. after login. Keeps the device ID, so the backend
+     * renames the current customer when no customer has the new user ID yet.
+     * @param {string} userId - The new user ID.
+     * @returns {Promise<void>} Resolves when the customer is saved with the new user ID. Does not reject.
+     */
+    updateUserID: (userId: string) => Promise<void>;
+
+    /**
      * Resets the Apphud SDK state.
      * @returns {boolean} True if the reset was successful, otherwise false.
      */
@@ -242,6 +250,13 @@ export type Config = {
      * Set it when the page passes its own user data to the pixel after the base code init.
      */
     disableFacebookExternalId?: boolean
+    /**
+     * Pass sha256(userID) as external_id to the Meta pixel only after updateUserID(): anonymous visitors
+     * get no external_id. Set it when visitors log in before they pay and the funnel continues without
+     * a page reload after login. The pixel takes external_id once per page load, so without this option
+     * it keeps sha256 of the anonymous user ID until the next page load.
+     */
+    facebookExternalIdAfterUpdateUserID?: boolean
 }
 
 export interface EventData {

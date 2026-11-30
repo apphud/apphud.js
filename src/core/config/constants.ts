@@ -1,6 +1,8 @@
 export const StartAppVersionKey: string = "aph_start_version";
 export const ProductionUserIdKey: string = "aph_production_user_id";
 export const DebugUserIdKey: string = "aph_debug_user_id";
+export const ProductionDeviceIdKey: string = "aph_production_device_id";
+export const DebugDeviceIdKey: string = "aph_debug_device_id";
 export const EventsKey: string = "aph_events";
 export const UserCookieDuration: number = 2 * 365 * 24 * 60
 export const VariableDataAttribute: string = "data-aph-var";
