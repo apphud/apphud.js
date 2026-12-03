@@ -262,6 +262,30 @@ describe("hosted page", () => {
     });
   });
 
+  it("takes the app's language for a text the screen lacks", async () => {
+    const el = host();
+    page = mount(
+      el,
+      JSON.stringify(
+        payload({
+          customer: { id: "c", locale: "de", environment: "production" },
+          default_locale: "RU",
+          providers: [
+            { id: "s", kind: "stripe", identifier: "acct", token: "pk" },
+            { id: "p", kind: "paddle", identifier: "", token: "test_tok" },
+          ],
+          payment_kinds: { b1: ["stripe", "paddle"] },
+        }),
+      ),
+    );
+    await page.paywall.ready;
+    const tabs = el.querySelectorAll<HTMLButtonElement>(".aph-providers button");
+    expect([...tabs].map((tab) => tab.textContent)).toEqual([
+      "Карта",
+      "Другие способы",
+    ]);
+  });
+
   it("sends paywall_shown once, by customer_id, with the link's ids", async () => {
     page = mount(host(), payload());
     await page.paywall.ready;

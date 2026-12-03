@@ -111,7 +111,8 @@ const fakeStripe = () => {
 };
 
 const setup = (
-  answers: ApiResponse[],
+  // the API's answers in turn, a promise for one that is slow
+  answers: (ApiResponse | Promise<ApiResponse>)[],
   payload = pagePayload(),
   defaultPlan?: number,
   layout?: string,
@@ -619,17 +620,82 @@ describe("Stripe payment layouts", () => {
     page.paywall.destroy();
   });
 
-  it("brings the pay button back when the session is refused", async () => {
+  it("times the wallet from the element's mount, not from the session", async () => {
+    vi.useFakeTimers();
+    const slow = new Promise<ApiResponse>((resolve) =>
+      setTimeout(() => resolve(created), WALLET_TIMEOUT + 1000),
+    );
+    const page = setup([slow], pagePayload(), undefined, "wallet");
+    await page.paywall.ready;
+    await vi.advanceTimersByTimeAsync(WALLET_TIMEOUT + 1000);
+    // the session took longer than the timeout: the wallet is still awaited
+    expect(page.sdk.createExpressCheckoutElement).toHaveBeenCalledTimes(1);
+    expect(parts(page)).toBe("placeholder");
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet");
+    page.paywall.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("restarts the wait for the wallet on a plan switch", async () => {
+    vi.useFakeTimers();
+    const page = setup([], pagePayload(), undefined, "wallet");
+    await page.paywall.ready;
+    await vi.advanceTimersByTimeAsync(WALLET_TIMEOUT - 1000);
+    page.root().querySelectorAll<HTMLElement>(".plan")[1].click();
+    await vi.advanceTimersByTimeAsync(WALLET_TIMEOUT - 1000);
+    expect(parts(page)).toBe("placeholder");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(parts(page)).toBe("card cta");
+    page.paywall.destroy();
+  });
+
+  const refused: ApiResponse = {
+    status: 422,
+    body: { errors: [{ title: "No Stripe product" }] },
+  };
+
+  it.each([
+    ["wallet", "wallet"],
+    ["wallet_card_link", "wallet link"],
+    ["wallet_card_on_tap", "wallet cta"],
+  ])(
+    "retries a refused session on the first press: %s",
+    async (layout, shown) => {
+      const page = setup([refused], pagePayload(), undefined, layout);
+      await page.paywall.ready;
+      await flush();
+      expect(page.paywall.state.error).toBe("generic");
+      // no session: no wallet place, no card, only the pay button
+      expect(parts(page)).toBe("cta");
+
+      page.cta().click();
+      await flush();
+      expect(page.post).toHaveBeenCalledTimes(2);
+      expect(page.paywall.state.error).toBeNull();
+      page.handlers.express.ready(withWallet);
+      // the layout as it is, not the card the press used to open
+      expect(parts(page)).toBe(shown);
+      page.paywall.destroy();
+    },
+  );
+
+  it("hides the known wallet's place on a refused plan", async () => {
     const page = setup(
-      [{ status: 422, body: { errors: [{ title: "No Stripe product" }] } }],
+      [created, refused],
       pagePayload(),
       undefined,
-      "wallet",
+      "wallet_card_link",
     );
     await page.paywall.ready;
     await flush();
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet link");
+
+    page.root().querySelectorAll<HTMLElement>(".plan")[1].click();
+    await flush();
     expect(page.paywall.state.error).toBe("generic");
-    expect(parts(page)).toBe("placeholder cta");
+    expect(parts(page)).toBe("cta");
     page.paywall.destroy();
   });
 

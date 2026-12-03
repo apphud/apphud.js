@@ -50,10 +50,26 @@ export const SYSTEM_TEXTS: Record<string, Record<string, string>> = {
   },
 };
 
-// The system text of `path` in `locale` (`pt-BR` reads `pt`), else English;
-// "" for a path outside the table.
-export const systemText = (path: string, locale: string): string => {
+// A localized table's text: `locale` (`pt-BR` reads `pt`) → `defaultLocale`
+// (the app's) → English, the same order as `translate`.
+export const localeText = (
+  texts: Record<string, string>,
+  locale: string,
+  defaultLocale = "en",
+): string =>
+  [locale, defaultLocale]
+    .flatMap((code) => [code, code.split("-")[0]])
+    .map((code) => texts[code])
+    .find((text) => text != null) ??
+  texts.en ??
+  "";
+
+// The system text of `path`; "" for a path outside the table.
+export const systemText = (
+  path: string,
+  locale: string,
+  defaultLocale = "en",
+): string => {
   const texts = SYSTEM_TEXTS[path];
-  if (!texts) return "";
-  return texts[locale] ?? texts[locale.split("-")[0]] ?? texts.en ?? "";
+  return texts ? localeText(texts, locale, defaultLocale) : "";
 };

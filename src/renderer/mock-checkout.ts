@@ -1,6 +1,6 @@
 import { builtinIcon } from "./icons";
 import { paymentLayout, paymentParts, type PaymentLayout } from "./payment-layout";
-import { systemText } from "./system-texts";
+import { localeText, systemText } from "./system-texts";
 import type {
   CheckoutContext,
   PayResult,
@@ -43,8 +43,8 @@ const MOCK_TEXTS: Record<string, Record<string, string>> = {
   wallet: { en: "Subscribe with", ru: "Подписаться через" },
 };
 
-const mockText = (key: string, locale: string) =>
-  MOCK_TEXTS[key][locale] ?? MOCK_TEXTS[key][locale.split("-")[0]] ?? MOCK_TEXTS[key].en;
+const mockText = (key: string, locale: string, defaultLocale: string) =>
+  localeText(MOCK_TEXTS[key], locale, defaultLocale);
 
 const MOCK_CSS = `
 .aph-mock { display: flex; flex-direction: column; gap: 10px; font: inherit; }
@@ -145,7 +145,9 @@ export function createMockCheckout(
     });
 
   const ownText = (path: string) =>
-    ctx ? ctx.text(path) || systemText(path, ctx.locale()) : "";
+    ctx
+      ? ctx.text(path) || systemText(path, ctx.locale(), ctx.defaultLocale())
+      : "";
 
   const relayout = () => {
     if (!ctx || !box) return;
@@ -162,10 +164,11 @@ export function createMockCheckout(
   const refreshTexts = () => {
     if (!ctx || !box) return;
     const locale = ctx.locale();
-    box.fields.number.placeholder = mockText("number", locale);
-    box.fields.expiry.placeholder = mockText("expiry", locale);
-    box.fields.cvc.placeholder = mockText("cvc", locale);
-    box.walletLabel.textContent = mockText("wallet", locale);
+    const fallback = ctx.defaultLocale();
+    box.fields.number.placeholder = mockText("number", locale, fallback);
+    box.fields.expiry.placeholder = mockText("expiry", locale, fallback);
+    box.fields.cvc.placeholder = mockText("cvc", locale, fallback);
+    box.walletLabel.textContent = mockText("wallet", locale, fallback);
     box.or.textContent = ownText("payment.divider");
     box.link.textContent = ownText("payment.card_link");
   };

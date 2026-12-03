@@ -123,6 +123,8 @@ export interface PayResult {
 export interface CheckoutContext {
   readonly doc: Document;
   locale: () => string;
+  // the app's language: a text missing in `locale` takes it before English
+  defaultLocale: () => string;
   // Localized text by data path, e.g. `payment.processing`.
   text: (path: string) => string;
   // Runs a payment the user has started: processing until `run` settles,

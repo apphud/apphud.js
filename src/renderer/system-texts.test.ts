@@ -22,10 +22,13 @@ describe("system texts", () => {
     expect(SYSTEM_TEXTS).toEqual(fragment);
   });
 
-  it("takes the language, its base, then English", () => {
+  it("takes the language, its base, the app's language, then English", () => {
     expect(systemText("payment.divider", "ru")).toBe("или");
     expect(systemText("payment.divider", "ru-RU")).toBe("или");
     expect(systemText("payment.divider", "de")).toBe("or");
+    expect(systemText("payment.divider", "de", "ru")).toBe("или");
+    expect(systemText("payment.divider", "de", "ru-RU")).toBe("или");
+    expect(systemText("payment.divider", "en", "ru")).toBe("or");
     expect(systemText("plans.0.title", "en")).toBe("");
   });
 });

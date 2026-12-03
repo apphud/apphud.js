@@ -113,14 +113,15 @@ export function createWebPaywall(
   const keyed = (key: string, value: unknown) => {
     const rendered = texts?.["$" + key];
     if (typeof rendered === "string") return rendered;
-    if (value === undefined) return systemText(key, state.locale);
+    if (value === undefined)
+      return systemText(key, state.locale, defaultLocale);
     const text = translate(value, state.locale, defaultLocale);
     return hasLiquid(text) ? "" : text;
   };
   const text = (path: string) => keyed(path, getPath(data, path));
   // A text the runtime draws itself: an empty one takes the system text.
   const ownText = (path: string) =>
-    text(path) || systemText(path, state.locale);
+    text(path) || systemText(path, state.locale, defaultLocale);
   // A field of the selected plan: `plans.<index>.<field>`.
   const planText = (field: string) =>
     state.plan == null
@@ -317,7 +318,7 @@ export function createWebPaywall(
     successPage.render(
       (field) =>
         keyed(`success_page.${field}`, page[field]) ||
-        systemText(`success_page.${field}`, state.locale),
+        systemText(`success_page.${field}`, state.locale, defaultLocale),
     );
   }
 
@@ -424,6 +425,7 @@ export function createWebPaywall(
   const checkoutContext: CheckoutContext = {
     doc,
     locale: () => state.locale,
+    defaultLocale: () => defaultLocale,
     text,
     pay,
     fail: (result) => {

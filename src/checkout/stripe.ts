@@ -16,6 +16,7 @@ import {
   paymentParts,
   walletHeight,
   type PaymentLayout,
+  type PaymentParts,
 } from "../renderer/payment-layout";
 import type {
   CheckoutContext,
@@ -88,6 +89,15 @@ const STYLE = `
 .aph-stripe__email::placeholder { color: var(--wp-text-tertiary, #888); }
 .aph-stripe__email.is-invalid { border-color: var(--wp-danger, #e5344f); }
 `;
+
+const NO_PARTS: PaymentParts = {
+  express: false,
+  placeholder: false,
+  divider: false,
+  link: false,
+  card: false,
+  cta: false,
+};
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HEX = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
@@ -328,10 +338,11 @@ export function createStripeCheckout(
   }
 
   // Shows the parts of the layout for what is known now; the pay button only
-  // for a plan with a bundle.
+  // for a plan with a bundle. A refused session shows none of them: only the
+  // pay button that asks for it again.
   function relayout() {
     if (!ctx || !box) return;
-    const parts = paymentParts(layout, wallet, cardOpen);
+    const parts = failed ? NO_PARTS : paymentParts(layout, wallet, cardOpen);
     const mounting = parts.express && !expressReady;
     box.express.classList.toggle("is-pending", parts.placeholder || mounting);
     box.express.classList.toggle(
@@ -353,6 +364,8 @@ export function createStripeCheckout(
     relayout();
   }
 
+  // From the mount of an Express Checkout Element: the session, Stripe.js and
+  // a slow network are not the device's answer.
   function waitForWallet() {
     if (wallet !== null || walletTimer) return;
     walletTimer = setTimeout(() => {
@@ -374,6 +387,8 @@ export function createStripeCheckout(
       shown.sdk.getPaymentElement()?.destroy();
       shown = null;
     }
+    clearTimeout(walletTimer);
+    walletTimer = undefined;
     cardComplete = false;
     expressReady = false;
   }
@@ -408,6 +423,7 @@ export function createStripeCheckout(
     });
     express.on("confirm", (event) => payWallet(session, event));
     express.mount(box.express);
+    waitForWallet();
 
     const card = session.sdk.createPaymentElement({
       paymentMethodOrder: ["card"],
@@ -428,7 +444,6 @@ export function createStripeCheckout(
     failed = false;
     relayout();
     if (!ctx || !bundleId) return;
-    waitForWallet();
     const bundle = bundleId;
     const prepared = await (wait
       ? ctx.wait(() => prepare(bundle))
@@ -521,13 +536,18 @@ export function createStripeCheckout(
     submit() {
       if (!ctx || ctx.busy() || !bundleId) return;
       ctx.clearError();
+      // the session was refused: the press asks for it again
+      if (failed) {
+        void show(true);
+        return;
+      }
       // wallet_card_on_tap: the first press opens the card form
       if (!paymentParts(layout, wallet, cardOpen).card) {
         openCard();
         return;
       }
       if (!shown) {
-        // pressed before the form loaded, or after it failed to
+        // pressed before the form loaded
         void show(true);
         return;
       }

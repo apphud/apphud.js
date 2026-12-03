@@ -105,7 +105,7 @@ export function mount(el: HTMLElement, raw: unknown): MountedPage {
         current.setTexts(textsFor(payload, planKind(product?.bundle_id)));
       }
     },
-    defaultLocale: payload.defaultLocale ?? "en",
+    defaultLocale: language(payload.defaultLocale),
     hosted: true,
     checkout,
     returnUrl,
