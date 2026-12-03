@@ -1,69 +1,22 @@
 {
-  "theme": {
-    "font": "Inter",
-    "radius": 18
-  },
   "header": {
-    "app_icon": "@app",
+    "app_icon": "",
     "eyebrow": {
       "en": "Apphud Premium",
       "ru": "Apphud Premium"
-    }
-  },
-  "title": {
-    "text": {
+    },
+    "title": {
       "en": "Grow your subscription revenue",
       "ru": "Растите выручку от подписок"
-    }
-  },
-  "subtitle": {
-    "text": {
+    },
+    "subtitle": {
       "en": "Analytics, paywall experiments and integrations — all in one place.",
       "ru": "Аналитика, эксперименты с пейволами и интеграции — всё в одном месте."
     }
   },
-  "trust": {
-    "icon": "@lock",
-    "text": {
-      "en": "Secured by Stripe · Cancel anytime",
-      "ru": "Защищено Stripe · Отмена в любой момент"
-    }
-  },
-  "errors": {
-    "icon": "@alert",
-    "incomplete": {
-      "en": "Enter your full card details.",
-      "ru": "Заполните данные карты полностью."
-    },
-    "declined": {
-      "en": "Your card was declined. Try another card.",
-      "ru": "Карта отклонена. Попробуйте другую карту."
-    },
-    "generic": {
-      "en": "Something went wrong. Please try again.",
-      "ru": "Что-то пошло не так. Попробуйте ещё раз."
-    }
-  },
-  "information": {
-    "legal": {
-      "en": "Your subscription renews automatically at the price shown until you cancel. You can cancel anytime at least 24 hours before the next billing date.",
-      "ru": "Подписка продлевается автоматически по указанной цене, пока вы её не отмените. Отменить можно в любой момент, не позднее чем за 24 часа до следующего списания."
-    },
-    "terms_title": {
-      "en": "Terms of Use",
-      "ru": "Условия использования"
-    },
-    "terms_url": "https://apphud.com/terms",
-    "privacy_title": {
-      "en": "Privacy Policy",
-      "ru": "Политика конфиденциальности"
-    },
-    "privacy_url": "https://apphud.com/privacy"
-  },
   "features": [
     {
-      "icon": "@chart",
-      "icon_mode": "tint",
+      "icon": "",
       "title": {
         "en": "Real-time revenue analytics",
         "ru": "Аналитика выручки в реальном времени"
@@ -74,8 +27,7 @@
       }
     },
     {
-      "icon": "@flask",
-      "icon_mode": "tint",
+      "icon": "",
       "title": {
         "en": "A/B tests for paywalls & prices",
         "ru": "A/B-тесты пейволов и цен"
@@ -86,8 +38,7 @@
       }
     },
     {
-      "icon": "@link",
-      "icon_mode": "tint",
+      "icon": "",
       "title": {
         "en": "30+ integrations out of the box",
         "ru": "30+ интеграций из коробки"
@@ -98,8 +49,7 @@
       }
     },
     {
-      "icon": "@chat",
-      "icon_mode": "tint",
+      "icon": "",
       "title": {
         "en": "Priority support from our team",
         "ru": "Приоритетная поддержка"
@@ -120,16 +70,16 @@
         "ru": "Годовой"
       },
       "trial": {
-        "en": "3 days free",
-        "ru": "3 дня бесплатно"
+        "en": "{% if product.intro_units_count %}{{ product.intro_units_count }} days free{% endif %}",
+        "ru": "{% if product.intro_units_count %}{{ product.intro_units_count }} дн. бесплатно{% endif %}"
       },
       "price": {
-        "en": "$49.99 / year",
-        "ru": "49,99 $ / год"
+        "en": "{{ product.formatted_price }} / {{ product.duration_noun }}",
+        "ru": "{{ product.formatted_price }} / {{ product.duration_noun }}"
       },
       "unit_price": {
-        "en": "$0.96",
-        "ru": "0,96 $"
+        "en": "{{ product.formatted_weekly_price }}",
+        "ru": "{{ product.formatted_weekly_price }}"
       },
       "unit_label": {
         "en": "per week",
@@ -140,12 +90,12 @@
         "ru": "−58%"
       },
       "summary": {
-        "en": "Free until {{ today | add_days: 3 }}, then $49.99 per year. Cancel anytime.",
-        "ru": "Бесплатно до {{ today | add_days: 3 }}, затем 49,99 $ в год. Отмена в любой момент."
+        "en": "{% if product.intro_units_count %}Free until {{ today | add_days: product.intro_units_count }}, then {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Cancel anytime.",
+        "ru": "{% if product.intro_units_count %}Бесплатно до {{ today | add_days: product.intro_units_count }}, затем {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Отмена в любой момент."
       },
       "cta": {
-        "en": "Start free trial",
-        "ru": "Попробовать бесплатно"
+        "en": "{% if product.intro_units_count %}Start free trial{% else %}Subscribe for {{ product.formatted_price }}{% endif %}",
+        "ru": "{% if product.intro_units_count %}Попробовать бесплатно{% else %}Оформить за {{ product.formatted_price }}{% endif %}"
       }
     },
     {
@@ -157,16 +107,16 @@
         "ru": "Месячный"
       },
       "trial": {
-        "en": "",
-        "ru": ""
+        "en": "{% if product.intro_units_count %}{{ product.intro_units_count }} days free{% endif %}",
+        "ru": "{% if product.intro_units_count %}{{ product.intro_units_count }} дн. бесплатно{% endif %}"
       },
       "price": {
-        "en": "$9.99 / month",
-        "ru": "9,99 $ / месяц"
+        "en": "{{ product.formatted_price }} / {{ product.duration_noun }}",
+        "ru": "{{ product.formatted_price }} / {{ product.duration_noun }}"
       },
       "unit_price": {
-        "en": "$2.33",
-        "ru": "2,33 $"
+        "en": "{{ product.formatted_weekly_price }}",
+        "ru": "{{ product.formatted_weekly_price }}"
       },
       "unit_label": {
         "en": "per week",
@@ -177,33 +127,35 @@
         "ru": ""
       },
       "summary": {
-        "en": "$9.99 per month. Cancel anytime.",
-        "ru": "9,99 $ в месяц. Отмена в любой момент."
+        "en": "{% if product.intro_units_count %}Free until {{ today | add_days: product.intro_units_count }}, then {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Cancel anytime.",
+        "ru": "{% if product.intro_units_count %}Бесплатно до {{ today | add_days: product.intro_units_count }}, затем {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Отмена в любой момент."
       },
       "cta": {
-        "en": "Subscribe for $9.99",
-        "ru": "Оформить за 9,99 $"
+        "en": "{% if product.intro_units_count %}Start free trial{% else %}Subscribe for {{ product.formatted_price }}{% endif %}",
+        "ru": "{% if product.intro_units_count %}Попробовать бесплатно{% else %}Оформить за {{ product.formatted_price }}{% endif %}"
       }
     }
   ],
   "plans_settings": {
-    "default_plan": 1,
-    "check_icon": "@check"
+    "default_plan": 1
   },
-  "payment": {
-    "layout": "wallet_card_inline",
-    "card_link": {
-      "en": "Pay with card",
-      "ru": "Оплатить картой"
-    },
-    "divider": {
-      "en": "or",
-      "ru": "или"
-    },
-    "processing": {
-      "en": "Processing…",
-      "ru": "Оплачиваем…"
+  "trust": {
+    "text": {
+      "en": "Secured by Stripe · Cancel anytime",
+      "ru": "Защищено Stripe · Отмена в любой момент"
     }
+  },
+  "theme": {
+    "font": "Inter",
+    "radius": 18
+  },
+  "colors": {
+    "background": "#05080F",
+    "surface": "rgba(255, 255, 255, 0.05)",
+    "text": "#FFFFFF",
+    "accent": "#0084FF",
+    "on_accent": "#FFFFFF",
+    "badge": "#20BF55"
   },
   "success_page": {
     "title": {
@@ -223,29 +175,69 @@
       "ru": "Вернитесь в приложение, чтобы начать пользоваться подпиской."
     }
   },
-  "colors": {
-    "background": "#05080F",
-    "glow": "rgba(0, 132, 255, 0.55)",
-    "glow_2": "rgba(77, 176, 255, 0.22)",
-    "surface": "rgba(255, 255, 255, 0.05)",
-    "surface_strong": "rgba(255, 255, 255, 0.10)",
-    "border": "rgba(255, 255, 255, 0.10)",
-    "border_strong": "rgba(255, 255, 255, 0.28)",
-    "text": "#FFFFFF",
-    "text_secondary": "rgba(226, 234, 248, 0.68)",
-    "text_tertiary": "rgba(226, 234, 248, 0.42)",
-    "accent": "#0084FF",
-    "accent_2": "#3AA0FF",
-    "accent_soft": "rgba(0, 132, 255, 0.14)",
-    "accent_strong": "#5CB1FF",
-    "accent_ring": "rgba(0, 132, 255, 0.24)",
-    "on_accent": "#FFFFFF",
-    "badge": "#20BF55",
-    "on_badge": "#FFFFFF",
-    "danger": "#FF5C75",
-    "danger_soft": "rgba(255, 92, 117, 0.12)",
-    "success": "#20BF55",
-    "field": "rgba(255, 255, 255, 0.05)",
-    "field_border": "rgba(255, 255, 255, 0.12)"
+  "legal": {
+    "text": {
+      "en": "Your subscription renews automatically at the price shown until you cancel. You can cancel anytime at least 24 hours before the next billing date.",
+      "ru": "Подписка продлевается автоматически по указанной цене, пока вы её не отмените. Отменить можно в любой момент, не позднее чем за 24 часа до следующего списания."
+    },
+    "terms_title": {
+      "en": "Terms of Use",
+      "ru": "Условия использования"
+    },
+    "terms_url": "https://apphud.com/terms",
+    "privacy_title": {
+      "en": "Privacy Policy",
+      "ru": "Политика конфиденциальности"
+    },
+    "privacy_url": "https://apphud.com/privacy"
+  },
+  "payment": {
+    "layout": "wallet_card_inline",
+    "card_link": {
+      "en": "Pay with card",
+      "ru": "Оплатить картой"
+    },
+    "divider": {
+      "en": "or",
+      "ru": "или"
+    },
+    "provider_stripe": {
+      "en": "Card",
+      "ru": "Карта"
+    },
+    "provider_paddle": {
+      "en": "Other methods",
+      "ru": "Другие способы"
+    },
+    "email_placeholder": {
+      "en": "Email",
+      "ru": "Эл. почта"
+    },
+    "processing": {
+      "en": "Processing…",
+      "ru": "Оплачиваем…"
+    }
+  },
+  "errors": {
+    "incomplete": {
+      "en": "Enter your full card details.",
+      "ru": "Заполните данные карты полностью."
+    },
+    "declined": {
+      "en": "Your card was declined. Try another card.",
+      "ru": "Карта отклонена. Попробуйте другую карту."
+    },
+    "generic": {
+      "en": "Something went wrong. Please try again.",
+      "ru": "Что-то пошло не так. Попробуйте ещё раз."
+    },
+    "email": {
+      "en": "Enter a valid email.",
+      "ru": "Введите корректный email."
+    },
+    "reload": {
+      "en": "Payment settings have changed. Reload the page.",
+      "ru": "Настройки оплаты изменились. Перезагрузите страницу."
+    }
   }
 }

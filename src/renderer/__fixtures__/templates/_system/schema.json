@@ -1,0 +1,66 @@
+[
+  {
+    "name": "Payment",
+    "slug": "payment",
+    "fields": [
+      {
+        "id": "layout",
+        "type": "select",
+        "label": "Payment layout",
+        "info": "Without Apple Pay or Google Pay on the buyer's device, every layout shows the card form.",
+        "options": [
+          { "name": "All in one", "value": "wallet_card_inline" },
+          { "name": "Wallet only", "value": "wallet" },
+          { "name": "Wallet + card link", "value": "wallet_card_link" },
+          { "name": "Wallet + card on tap", "value": "wallet_card_on_tap" }
+        ]
+      },
+      { "id": "card_link", "type": "text", "label": "Card link" },
+      { "id": "divider", "type": "text", "label": "Divider" },
+      { "id": "provider_stripe", "type": "text", "label": "Stripe option" },
+      { "id": "provider_paddle", "type": "text", "label": "Paddle option" },
+      {
+        "id": "email_placeholder",
+        "type": "text",
+        "label": "Email placeholder"
+      },
+      { "id": "processing", "type": "text", "label": "Processing" }
+    ]
+  },
+  {
+    "name": "Errors",
+    "slug": "errors",
+    "fields": [
+      { "id": "incomplete", "type": "text", "label": "Incomplete card" },
+      { "id": "declined", "type": "text", "label": "Declined" },
+      { "id": "generic", "type": "text", "label": "Generic" },
+      { "id": "email", "type": "text", "label": "Invalid email" },
+      { "id": "reload", "type": "text", "label": "Reload the page" }
+    ]
+  },
+  {
+    "name": "Success page",
+    "slug": "success_page",
+    "fields": [
+      { "id": "title", "type": "text", "label": "Title" },
+      { "id": "subtitle", "type": "textarea", "label": "Subtitle" },
+      { "id": "button", "type": "text", "label": "Return button" },
+      {
+        "id": "no_return_text",
+        "type": "textarea",
+        "label": "Text without a return link"
+      }
+    ]
+  },
+  {
+    "name": "Legal and links",
+    "slug": "legal",
+    "fields": [
+      { "id": "text", "type": "textarea", "label": "Legal text" },
+      { "id": "terms_title", "type": "text", "label": "Terms title" },
+      { "id": "terms_url", "type": "url", "label": "Terms URL" },
+      { "id": "privacy_title", "type": "text", "label": "Privacy title" },
+      { "id": "privacy_url", "type": "url", "label": "Privacy URL" }
+    ]
+  }
+]

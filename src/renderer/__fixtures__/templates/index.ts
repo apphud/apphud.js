@@ -13,10 +13,11 @@ import packagesAppData from "./packages-app/data.json";
 import { html as packagesAppHtml } from "./packages-app/html";
 import packagesAppSchema from "./packages-app/schema.json";
 
-// Copies of the frontend's built templates (its `templates/build.ts` output):
-// html + css + schema + default data (V5 `html`/`css`/`schema`/`data`, flat
-// `{slug: {field: value}}`); the runtime is shared. `_system/data.json` is the
-// frontend's system fragment.
+// Copies of the frontend's built templates (apphudFrontendNew
+// `src/features/web-paywall-builder/templates`, 8343f0333): html + css as they
+// are, schema + data as its `build.ts` builds them, with the `_system`
+// sections merged in. `_system/` is the frontend's fragment as it is.
+// Refresh: `node scripts/sync-template-fixtures.mjs [path to the frontend]`.
 export interface WebPaywallTemplate {
   name: string;
   title: string;

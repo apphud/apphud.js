@@ -1,21 +1,64 @@
 {
-  "theme": {
-    "font": "Inter",
-    "heading_font": "Manrope",
-    "radius": 12
-  },
   "header": {
     "app_icon": "https://framerusercontent.com/images/FaKbf5ahFHSx51du4GFfGSiJKow.jpg?width=128&height=128",
     "brand": {
       "en": "AYA — AI Baby Assistant",
       "ru": "AYA — AI-ассистент для малыша"
-    }
-  },
-  "title": {
-    "text": {
+    },
+    "title": {
       "en": "Select your payment method",
       "ru": "Выберите способ оплаты"
     }
+  },
+  "plans": [
+    {
+      "product": {
+        "bundle_id": ""
+      },
+      "title": {
+        "en": "Yearly plan",
+        "ru": "Годовой план"
+      },
+      "badge": {
+        "en": "−50%",
+        "ru": "−50%"
+      },
+      "offer_title": {
+        "en": "Personalized Plan",
+        "ru": "Персональный план"
+      },
+      "price": {
+        "en": "{{ product.formatted_price }}",
+        "ru": "{{ product.formatted_price }}"
+      },
+      "discount_title": {
+        "en": "Introductory offer discount",
+        "ru": "Скидка на первый период"
+      },
+      "discount": {
+        "en": "−$30.00",
+        "ru": "−30,00 $"
+      },
+      "old_price": {
+        "en": "{{ product.formatted_price }}",
+        "ru": "{{ product.formatted_price }}"
+      },
+      "total": {
+        "en": "$29.99",
+        "ru": "29,99 $"
+      },
+      "summary": {
+        "en": "$29.99 for the first year, then {{ product.formatted_price }} / {{ product.duration_noun }}. Cancel anytime.",
+        "ru": "29,99 $ за первый год, затем {{ product.formatted_price }} / {{ product.duration_noun }}. Отмена в любой момент."
+      },
+      "cta": {
+        "en": "Get my plan",
+        "ru": "Получить план"
+      }
+    }
+  ],
+  "plans_settings": {
+    "default_plan": 1
   },
   "offer": {
     "image": "https://framerusercontent.com/images/cFUazfHAFg97qEbdFaQtoXsvzFI.jpg?width=780&height=510",
@@ -25,107 +68,24 @@
     }
   },
   "trust": {
-    "icon": "@shield",
     "text": {
       "en": "All transactions are fully protected with advanced encryption and PCI-DSS compliant processing, ensuring your personal and payment information remains secure throughout your purchase.",
       "ru": "Все платежи защищены современным шифрованием и обрабатываются по стандарту PCI-DSS — ваши личные и платёжные данные в безопасности на всех этапах покупки."
     }
   },
-  "errors": {
-    "icon": "@alert",
-    "incomplete": {
-      "en": "Enter your full card details.",
-      "ru": "Заполните данные карты полностью."
-    },
-    "declined": {
-      "en": "Your card was declined. Try another card.",
-      "ru": "Карта отклонена. Попробуйте другую карту."
-    },
-    "generic": {
-      "en": "Something went wrong. Please try again.",
-      "ru": "Что-то пошло не так. Попробуйте ещё раз."
-    }
+  "theme": {
+    "font": "Inter",
+    "heading_font": "Manrope",
+    "radius": 12
   },
-  "information": {
-    "legal": {
-      "en": "",
-      "ru": ""
-    },
-    "terms_title": {
-      "en": "Terms of Use",
-      "ru": "Условия использования"
-    },
-    "terms_url": "https://web.cryanalyzer.com/terms",
-    "privacy_title": {
-      "en": "Privacy Policy",
-      "ru": "Политика конфиденциальности"
-    },
-    "privacy_url": "https://web.cryanalyzer.com/privacy"
-  },
-  "plans": [
-    {
-      "product": {
-        "bundle_id": ""
-      },
-      "name": {
-        "en": "Yearly plan",
-        "ru": "Годовой план"
-      },
-      "badge": {
-        "en": "−50%",
-        "ru": "−50%"
-      },
-      "title": {
-        "en": "Personalized Plan",
-        "ru": "Персональный план"
-      },
-      "price": {
-        "en": "$59.99",
-        "ru": "59,99 $"
-      },
-      "discount_title": {
-        "en": "Introductory offer discount",
-        "ru": "Скидка на первый период"
-      },
-      "discount": {
-        "en": "−$30.00",
-        "ru": "−30,00 $"
-      },
-      "old_total": {
-        "en": "$59.99",
-        "ru": "59,99 $"
-      },
-      "total": {
-        "en": "$29.99",
-        "ru": "29,99 $"
-      },
-      "summary": {
-        "en": "$29.99 for the first year, then $59.99 per year. Cancel anytime.",
-        "ru": "29,99 $ за первый год, затем 59,99 $ в год. Отмена в любой момент."
-      }
-    }
-  ],
-  "plans_settings": {
-    "default_plan": 1
-  },
-  "payment": {
-    "layout": "wallet_card_inline",
-    "card_link": {
-      "en": "Pay with card",
-      "ru": "Оплатить картой"
-    },
-    "card_button": {
-      "en": "Pay Now",
-      "ru": "Оплатить"
-    },
-    "processing": {
-      "en": "Processing…",
-      "ru": "Оплачиваем…"
-    },
-    "divider": {
-      "en": "or",
-      "ru": "или"
-    }
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "text": "#101828",
+    "accent": "#8955FF",
+    "button": "#344054",
+    "on_button": "#FFFFFF",
+    "price_new": "#F2303F"
   },
   "success_page": {
     "title": {
@@ -145,25 +105,69 @@
       "ru": "Вернитесь в приложение, чтобы начать пользоваться подпиской."
     }
   },
-  "colors": {
-    "background": "#FFFFFF",
-    "surface": "#FFFFFF",
-    "hero": "#EEE8FF",
-    "border": "#E4E7EC",
-    "radio": "#98A2B3",
-    "text": "#101828",
-    "text_secondary": "#667085",
-    "text_tertiary": "#98A2B3",
-    "accent": "#8955FF",
-    "accent_soft": "rgba(137, 85, 255, 0.10)",
-    "accent_ring": "rgba(137, 85, 255, 0.16)",
-    "price_new": "#F2303F",
-    "button": "#344054",
-    "on_button": "#FFFFFF",
-    "danger": "#E5344F",
-    "danger_soft": "rgba(229, 52, 79, 0.08)",
-    "success": "#12B76A",
-    "field": "#FFFFFF",
-    "field_border": "#D0D5DD"
+  "legal": {
+    "text": {
+      "en": "",
+      "ru": ""
+    },
+    "terms_title": {
+      "en": "Terms of Use",
+      "ru": "Условия использования"
+    },
+    "terms_url": "https://web.cryanalyzer.com/terms",
+    "privacy_title": {
+      "en": "Privacy Policy",
+      "ru": "Политика конфиденциальности"
+    },
+    "privacy_url": "https://web.cryanalyzer.com/privacy"
+  },
+  "payment": {
+    "layout": "wallet_card_inline",
+    "card_link": {
+      "en": "Pay with card",
+      "ru": "Оплатить картой"
+    },
+    "divider": {
+      "en": "or",
+      "ru": "или"
+    },
+    "provider_stripe": {
+      "en": "Card",
+      "ru": "Карта"
+    },
+    "provider_paddle": {
+      "en": "Other methods",
+      "ru": "Другие способы"
+    },
+    "email_placeholder": {
+      "en": "Email",
+      "ru": "Эл. почта"
+    },
+    "processing": {
+      "en": "Processing…",
+      "ru": "Оплачиваем…"
+    }
+  },
+  "errors": {
+    "incomplete": {
+      "en": "Enter your full card details.",
+      "ru": "Заполните данные карты полностью."
+    },
+    "declined": {
+      "en": "Your card was declined. Try another card.",
+      "ru": "Карта отклонена. Попробуйте другую карту."
+    },
+    "generic": {
+      "en": "Something went wrong. Please try again.",
+      "ru": "Что-то пошло не так. Попробуйте ещё раз."
+    },
+    "email": {
+      "en": "Enter a valid email.",
+      "ru": "Введите корректный email."
+    },
+    "reload": {
+      "en": "Payment settings have changed. Reload the page.",
+      "ru": "Настройки оплаты изменились. Перезагрузите страницу."
+    }
   }
 }

@@ -15,15 +15,18 @@ export const html = `
     </div>
 
     <section class="wp__hero">
-      <h1 class="wp__title" data-bind="title.text"></h1>
-      <span class="wp__subtitle" data-bind="subtitle.text"></span>
+      <h1 class="wp__title" data-bind="header.title"></h1>
+      <span class="wp__subtitle" data-bind="header.subtitle"></span>
     </section>
 
     <div class="wp__card-box">
       <ul class="wp__features" data-list="features">
         <template>
           <li class="wp__feature">
-            <span class="wp__feature-icon"><i class="wp__glyph" data-item-icon="icon"></i></span>
+            <span class="wp__feature-icon">
+              <img data-item-src="icon" alt="">
+              <i class="wp__glyph wp__glyph--check"></i>
+            </span>
             <span data-item-bind="title"></span>
           </li>
         </template>
@@ -33,7 +36,7 @@ export const html = `
     <div class="wp__plans" data-list="plans" role="radiogroup">
       <template>
         <div class="wp__plan" role="radio" tabindex="0" data-press>
-          <div class="wp__plan-head" data-item-bind="header"></div>
+          <div class="wp__plan-head" data-item-bind="trial"></div>
           <div class="wp__plan-main">
             <span class="wp__radio"></span>
             <span class="wp__plan-info">
@@ -54,15 +57,14 @@ export const html = `
     </div>
 
     <div class="wp__guarantee-line">
-      <i class="wp__glyph" data-bind-icon="guarantee.icon"></i>
+      <i class="wp__glyph wp__glyph--shield"></i>
       <span data-bind="guarantee.line"></span>
     </div>
 
-    <h2 class="wp__section-title" data-bind="payment.title"></h2>
     <section class="wp__pay">
       <div class="wp__checkout" data-checkout></div>
       <div class="wp__error" id="wp-error" role="alert">
-        <i class="wp__glyph" data-bind-icon="errors.icon"></i>
+        <i class="wp__glyph wp__glyph--alert"></i>
         <span id="wp-error-text"></span>
       </div>
       <button type="button" class="wp__cta" id="wp-cta" data-press>
@@ -73,7 +75,7 @@ export const html = `
 
     <p class="wp__summary" data-plan-bind="summary"></p>
     <div class="wp__trust">
-      <i class="wp__glyph" data-bind-icon="trust.icon"></i>
+      <i class="wp__glyph wp__glyph--lock"></i>
       <span data-bind="trust.text"></span>
     </div>
 
@@ -81,8 +83,8 @@ export const html = `
     <div class="wp__reviews" data-list="reviews">
       <template>
         <article class="wp__review">
-          <div class="wp__stars">
-            <i class="wp__glyph" data-bind-icon="reviews_settings.star_icon"></i><i class="wp__glyph" data-bind-icon="reviews_settings.star_icon"></i><i class="wp__glyph" data-bind-icon="reviews_settings.star_icon"></i><i class="wp__glyph" data-bind-icon="reviews_settings.star_icon"></i><i class="wp__glyph" data-bind-icon="reviews_settings.star_icon"></i>
+          <div class="wp__stars" aria-hidden="true">
+            <i class="wp__glyph wp__glyph--star"></i><i class="wp__glyph wp__glyph--star"></i><i class="wp__glyph wp__glyph--star"></i><i class="wp__glyph wp__glyph--star"></i><i class="wp__glyph wp__glyph--star"></i>
           </div>
           <span class="wp__review-title" data-item-bind="title"></span>
           <p class="wp__review-text" data-item-bind="text"></p>
@@ -100,12 +102,11 @@ export const html = `
     </section>
 
     <div class="wp__legal">
-      <p data-bind="information.legal"></p>
+      <p data-bind="legal.text"></p>
       <nav class="wp__links">
-        <a data-bind-href="information.terms_url" data-bind="information.terms_title" target="_blank" rel="noopener"></a>
-        <a data-bind-href="information.privacy_url" data-bind="information.privacy_title" target="_blank" rel="noopener"></a>
+        <a data-bind-href="legal.terms_url" data-bind="legal.terms_title" target="_blank" rel="noopener"></a>
+        <a data-bind-href="legal.privacy_url" data-bind="legal.privacy_title" target="_blank" rel="noopener"></a>
       </nav>
     </div>
   </main>
-
 `;

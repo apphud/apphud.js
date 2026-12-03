@@ -142,6 +142,8 @@ describe("createWebPaywall states", () => {
     const { shadow } = createHost();
     const paywall = create(shadow, {
       mock: { wallet: "apple_pay" },
+      // the template's prices are Liquid: the server renders them
+      texts: { "$plans.1.cta": "Subscribe for $9.99" },
       onEvent: (event, payload) => {
         events.push(event);
         payloads.push(payload);
@@ -192,7 +194,7 @@ describe("createWebPaywall states", () => {
     const root = rootOf(shadow);
 
     expect(root.style.getPropertyValue("--wp-background")).toBe("#05080F");
-    expect(root.style.getPropertyValue("--wp-text-secondary")).not.toBe("");
+    expect(root.style.getPropertyValue("--wp-badge")).toBe("#20BF55");
     expect(root.style.getPropertyValue("--wp-radius")).toBe("18px");
     expect(root.dataset.theme).toBe("dark");
 
@@ -202,7 +204,7 @@ describe("createWebPaywall states", () => {
     expect(root.dataset.theme).toBe("light");
     expect(root.style.getPropertyValue("--wp-on-accent")).toBe("#000");
     // a key the data dropped leaves no token behind
-    expect(root.style.getPropertyValue("--wp-text-secondary")).toBe("");
+    expect(root.style.getPropertyValue("--wp-badge")).toBe("");
 
     // no color in data: the template's own CSS value decides
     paywall.updateData((draft) => {

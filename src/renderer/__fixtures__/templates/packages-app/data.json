@@ -1,8 +1,4 @@
 {
-  "theme": {
-    "font": "Montserrat",
-    "radius": 16
-  },
   "timer": {
     "minutes": 10,
     "title": {
@@ -23,22 +19,86 @@
     "chip": {
       "en": "PRO",
       "ru": "PRO"
-    }
-  },
-  "title": {
-    "text": {
+    },
+    "title": {
       "en": "Unlock unlimited tracking",
       "ru": "Безлимитное отслеживание"
-    }
-  },
-  "subtitle": {
-    "text": {
+    },
+    "subtitle": {
       "en": "50% OFF today",
       "ru": "Скидка 50% сегодня"
     }
   },
+  "features": [
+    {
+      "icon": "",
+      "title": {
+        "en": "Unlimited package tracking",
+        "ru": "Безлимитное отслеживание посылок"
+      }
+    },
+    {
+      "icon": "",
+      "title": {
+        "en": "Push notifications",
+        "ru": "Push-уведомления"
+      }
+    },
+    {
+      "icon": "",
+      "title": {
+        "en": "1200 carriers worldwide",
+        "ru": "1200 служб доставки по всему миру"
+      }
+    }
+  ],
+  "plans": [
+    {
+      "product": {
+        "bundle_id": ""
+      },
+      "trial": {
+        "en": "{% if product.intro_units_count %}{{ product.intro_units_count }}-Day Free Trial{% endif %}",
+        "ru": "{% if product.intro_units_count %}{{ product.intro_units_count }} дн. бесплатно{% endif %}"
+      },
+      "title": {
+        "en": "Packy Pro Weekly",
+        "ru": "Packy Pro, недельный"
+      },
+      "badge": {
+        "en": "SAVE 50%",
+        "ru": "−50%"
+      },
+      "old_price": {
+        "en": "{{ product.currency_symbol }}{{ product.price | times: 2 | ceil_99 }}",
+        "ru": "{{ product.currency_symbol }}{{ product.price | times: 2 | ceil_99 }}"
+      },
+      "price": {
+        "en": "{{ product.formatted_price }}",
+        "ru": "{{ product.formatted_price }}"
+      },
+      "unit_price": {
+        "en": "{{ product.formatted_daily_price }}",
+        "ru": "{{ product.formatted_daily_price }}"
+      },
+      "unit_label": {
+        "en": "per day",
+        "ru": "в день"
+      },
+      "summary": {
+        "en": "{% if product.intro_units_count %}Free until {{ today | add_days: product.intro_units_count }}, then {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Cancel anytime.",
+        "ru": "{% if product.intro_units_count %}Бесплатно до {{ today | add_days: product.intro_units_count }}, затем {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Отмена в любой момент."
+      },
+      "cta": {
+        "en": "{% if product.intro_units_count %}Start your free trial{% else %}Continue{% endif %}",
+        "ru": "{% if product.intro_units_count %}Начать бесплатный период{% else %}Продолжить{% endif %}"
+      }
+    }
+  ],
+  "plans_settings": {
+    "default_plan": 1
+  },
   "guarantee": {
-    "icon": "@shield",
     "line": {
       "en": "30-day money-back guarantee",
       "ru": "Возврат денег в течение 30 дней"
@@ -54,129 +114,15 @@
     }
   },
   "trust": {
-    "icon": "@lock",
     "text": {
       "en": "Secure payment · Cancel anytime",
       "ru": "Безопасная оплата · Отмена в любой момент"
     }
   },
-  "errors": {
-    "icon": "@alert",
-    "incomplete": {
-      "en": "Enter your full card details.",
-      "ru": "Заполните данные карты полностью."
-    },
-    "declined": {
-      "en": "Your card was declined. Try another card.",
-      "ru": "Карта отклонена. Попробуйте другую карту."
-    },
-    "generic": {
-      "en": "Something went wrong. Please try again.",
-      "ru": "Что-то пошло не так. Попробуйте ещё раз."
-    }
-  },
-  "information": {
-    "legal": {
-      "en": "By continuing you agree that your subscription renews automatically at the price shown until you cancel in the app settings.",
-      "ru": "Продолжая, вы соглашаетесь, что подписка продлевается автоматически по указанной цене, пока вы не отмените её в настройках приложения."
-    },
-    "terms_title": {
-      "en": "Terms of Use",
-      "ru": "Условия использования"
-    },
-    "terms_url": "https://packyapp.io/terms-of-use",
-    "privacy_title": {
-      "en": "Privacy Policy",
-      "ru": "Политика конфиденциальности"
-    },
-    "privacy_url": "https://packyapp.io/privacy-policy"
-  },
-  "features": [
-    {
-      "icon": "@check",
-      "title": {
-        "en": "Unlimited package tracking",
-        "ru": "Безлимитное отслеживание посылок"
-      }
-    },
-    {
-      "icon": "@check",
-      "title": {
-        "en": "Push notifications",
-        "ru": "Push-уведомления"
-      }
-    },
-    {
-      "icon": "@check",
-      "title": {
-        "en": "1200 carriers worldwide",
-        "ru": "1200 служб доставки по всему миру"
-      }
-    }
-  ],
-  "plans": [
-    {
-      "product": {
-        "bundle_id": ""
-      },
-      "header": {
-        "en": "3-Day Free Trial",
-        "ru": "3 дня бесплатно"
-      },
-      "title": {
-        "en": "Packy Pro Weekly",
-        "ru": "Packy Pro, недельный"
-      },
-      "badge": {
-        "en": "SAVE 50%",
-        "ru": "−50%"
-      },
-      "old_price": {
-        "en": "$25.99",
-        "ru": "$25.99"
-      },
-      "price": {
-        "en": "$12.99",
-        "ru": "12,99 $"
-      },
-      "unit_price": {
-        "en": "$1.86",
-        "ru": "1,86 $"
-      },
-      "unit_label": {
-        "en": "per day",
-        "ru": "в день"
-      },
-      "summary": {
-        "en": "Free for 3 days, then $12.99 per week starting {{ today | add_days: 3 }}. Cancel anytime before to avoid being charged.",
-        "ru": "3 дня бесплатно, затем 12,99 $ в неделя с {{ today | add_days: 3 }}. Отмените заранее, чтобы не было списания."
-      },
-      "cta": {
-        "en": "Start your free trial",
-        "ru": "Начать бесплатный период"
-      }
-    }
-  ],
-  "plans_settings": {
-    "default_plan": 1
-  },
-  "payment": {
-    "layout": "wallet_card_inline",
-    "card_link": {
-      "en": "Pay with card",
-      "ru": "Оплатить картой"
-    },
+  "reviews_settings": {
     "title": {
-      "en": "Payment method",
-      "ru": "Способ оплаты"
-    },
-    "processing": {
-      "en": "Processing…",
-      "ru": "Оплачиваем…"
-    },
-    "divider": {
-      "en": "or",
-      "ru": "или"
+      "en": "Loved by 1M+ users",
+      "ru": "Нас любят 1M+ пользователей"
     }
   },
   "reviews": [
@@ -223,12 +169,19 @@
       }
     }
   ],
-  "reviews_settings": {
-    "title": {
-      "en": "Loved by 1M+ users",
-      "ru": "Нас любят 1M+ пользователей"
-    },
-    "star_icon": "@star_fill"
+  "theme": {
+    "font": "Montserrat",
+    "radius": 16
+  },
+  "colors": {
+    "background": "#FFFDFB",
+    "surface": "#FFFFFF",
+    "text": "#212121",
+    "accent": "#FB6514",
+    "on_accent": "#FFFFFF",
+    "button": "#12B76A",
+    "on_button": "#FFFFFF",
+    "star": "#FFB21E"
   },
   "success_page": {
     "title": {
@@ -248,24 +201,69 @@
       "ru": "Вернитесь в приложение, чтобы начать пользоваться подпиской."
     }
   },
-  "colors": {
-    "background": "#FFFDFB",
-    "surface": "#FFFFFF",
-    "surface_soft": "#FFF4EB",
-    "border": "#F1E4D8",
-    "text": "#212121",
-    "text_secondary": "#5E5A57",
-    "text_tertiary": "#9C958F",
-    "accent": "#FB6514",
-    "accent_soft": "rgba(251, 101, 20, 0.10)",
-    "accent_ring": "rgba(251, 101, 20, 0.18)",
-    "on_accent": "#FFFFFF",
-    "button": "#12B76A",
-    "on_button": "#FFFFFF",
-    "star": "#FFB21E",
-    "danger": "#E5344F",
-    "danger_soft": "rgba(229, 52, 79, 0.08)",
-    "field": "#FFFFFF",
-    "field_border": "#E4DCD4"
+  "legal": {
+    "text": {
+      "en": "By continuing you agree that your subscription renews automatically at the price shown until you cancel in the app settings.",
+      "ru": "Продолжая, вы соглашаетесь, что подписка продлевается автоматически по указанной цене, пока вы не отмените её в настройках приложения."
+    },
+    "terms_title": {
+      "en": "Terms of Use",
+      "ru": "Условия использования"
+    },
+    "terms_url": "https://packyapp.io/terms-of-use",
+    "privacy_title": {
+      "en": "Privacy Policy",
+      "ru": "Политика конфиденциальности"
+    },
+    "privacy_url": "https://packyapp.io/privacy-policy"
+  },
+  "payment": {
+    "layout": "wallet_card_inline",
+    "card_link": {
+      "en": "Pay with card",
+      "ru": "Оплатить картой"
+    },
+    "divider": {
+      "en": "or",
+      "ru": "или"
+    },
+    "provider_stripe": {
+      "en": "Card",
+      "ru": "Карта"
+    },
+    "provider_paddle": {
+      "en": "Other methods",
+      "ru": "Другие способы"
+    },
+    "email_placeholder": {
+      "en": "Email",
+      "ru": "Эл. почта"
+    },
+    "processing": {
+      "en": "Processing…",
+      "ru": "Оплачиваем…"
+    }
+  },
+  "errors": {
+    "incomplete": {
+      "en": "Enter your full card details.",
+      "ru": "Заполните данные карты полностью."
+    },
+    "declined": {
+      "en": "Your card was declined. Try another card.",
+      "ru": "Карта отклонена. Попробуйте другую карту."
+    },
+    "generic": {
+      "en": "Something went wrong. Please try again.",
+      "ru": "Что-то пошло не так. Попробуйте ещё раз."
+    },
+    "email": {
+      "en": "Enter a valid email.",
+      "ru": "Введите корректный email."
+    },
+    "reload": {
+      "en": "Payment settings have changed. Reload the page.",
+      "ru": "Настройки оплаты изменились. Перезагрузите страницу."
+    }
   }
 }

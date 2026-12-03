@@ -8,13 +8,10 @@ describe("system texts", () => {
     Object.entries(systemData as Record<string, Record<string, unknown>>).forEach(
       ([slug, fields]) =>
         Object.entries(fields).forEach(([id, value]) => {
-          // texts only, and not the empty ones (legal.text): those the
-          // runtime never draws
-          const isText =
-            typeof value === "object" &&
-            value !== null &&
-            Object.values(value).some((text) => text !== "");
-          if (isText) {
+          // texts only, and not `legal.text`: the template draws it, the
+          // runtime never does
+          const isText = typeof value === "object" && value !== null;
+          if (isText && `${slug}.${id}` !== "legal.text") {
             fragment[`${slug}.${id}`] = value as Record<string, string>;
           }
         }),
