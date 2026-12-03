@@ -1,15 +1,11 @@
-import { resolveIcon } from "./icons";
-import { formatText, getPath, type MacroContext } from "./macros";
-import { createMockCheckout } from "./mock-checkout";
-import { cssUrl, safeHref } from "./safe-url";
+import { imageSrc } from "./icons";
+import { getPath, hasLiquid, translate } from "./macros";
+import { safeHref } from "./safe-url";
 import { neutralizeWebPaywallHtml } from "./sanitize-html";
 import { DEVICE_INSETS_CSS, STAGE_CSS } from "./stage-css";
-import {
-  createSuccessPage,
-  defaultSuccessText,
-  SUCCESS_CSS,
-  type SuccessField,
-} from "./success-page";
+import { createSuccessPage, SUCCESS_CSS } from "./success-page";
+import { systemText } from "./system-texts";
+import { colorModeOf } from "./theme";
 import type {
   CheckoutContext,
   CreateWebPaywallOptions,
@@ -18,13 +14,9 @@ import type {
   PlanProduct,
   PreviewStatus,
   PaywallStatus,
-  ThemeMode,
-  WalletMode,
   WebPaywall,
   WebPaywallData,
-  WebPaywallDraft,
   WebPaywallEventName,
-  WebPaywallCheckout,
   WebPaywallEventPayload,
   WebPaywallState,
 } from "./types";
@@ -37,27 +29,23 @@ const isObject = (value: unknown): value is JsonObject =>
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
 
-// `$plans.0.price` → `plans.0`: the item a collection field belongs to (its
-// product decides the field's rendered text too).
-const COLLECTION_KEY = /^\$([^.]+\.\d+)(?:\.|$)/;
 // Plan cards: the template's `plans` collection, one node per item.
 const PLAN_NODES = '[data-list="plans"] > [data-index]';
 // Where the checkout mounts its payment form; the renderer draws nothing inside.
 const CHECKOUT_SLOT = "[data-checkout]";
 
 /**
- * Port of the prototype's `wp-js` runtime without global side effects: it
- * renders into `container` (a ShadowRoot in the builder), which it fully owns,
- * and everything it attaches outside of it is released by `destroy()`.
+ * Renders one screen (its template's html and css, its data) into `container`
+ * (a ShadowRoot in the builder and on the hosted page), which it fully owns.
+ * Everything it attaches outside of it is released by `destroy()`.
  */
 export function createWebPaywall(
   container: HTMLElement | ShadowRoot,
   options: CreateWebPaywallOptions,
 ): WebPaywall {
-  const { templates, onEvent, onChange } = options;
-  const saved: Record<string, WebPaywallDraft> = options.saved ?? {};
-  const userId = options.userId ?? null;
+  const { checkout, onEvent, onChange } = options;
   const doc = container.ownerDocument ?? document;
+  const defaultLocale = options.defaultLocale || "en";
 
   container.textContent = "";
   const stageStyle = doc.createElement("style");
@@ -65,49 +53,38 @@ export function createWebPaywall(
     STAGE_CSS + (options.hosted ? "" : DEVICE_INSETS_CSS) + SUCCESS_CSS;
   const templateStyle = doc.createElement("style");
   templateStyle.setAttribute("data-wp-template", "");
-  // `success_page.css` from the screen data, over the base success page CSS.
-  const successStyle = doc.createElement("style");
-  successStyle.setAttribute("data-wp-success", "");
+  templateStyle.textContent = options.css;
   const root = doc.createElement("div");
   root.className = "wp";
   root.id = "wp-root";
-  container.append(stageStyle, templateStyle, successStyle, root);
+  container.append(stageStyle, templateStyle, root);
   const successPage = createSuccessPage(doc, options.returnUrl);
+  // API html shares this page's origin. Strip script, iframe, object, embed,
+  // on* handlers and javascript: URLs before the nodes are inserted.
+  root.replaceChildren(
+    neutralizeWebPaywallHtml(options.html, doc),
+    successPage.node,
+  );
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
     root.querySelector<T>(`#${id}`);
 
   const state: WebPaywallState = {
-    template: null,
     locale: options.locale ?? "en",
-    theme: options.theme ?? null,
-    wallet: options.wallet ?? "auto",
     plan: null,
-    walletAvailable: false,
     status: "idle",
     error: null,
   };
-  let data: WebPaywallData = {};
+  let data: WebPaywallData = clone(options.data);
   let destroyed = false;
-  // Texts rendered by the server, by key: `$title.text`, `$plans.0.price`.
-  // They win over `data` for the language they were rendered in.
-  let texts: Record<string, string> | null = options.texts ?? null;
-  let textsLocale: string | null = null;
+  // Texts rendered from Liquid, by key: `$title.text`, `$plans.0.price`.
+  let texts: Record<string, string> | null = options.texts
+    ? { ...options.texts }
+    : null;
 
   // ------------------------------------------------------- lifecycle helpers
   const listeners = new AbortController();
   const { signal } = listeners;
-  const timers = new Set<ReturnType<typeof setTimeout>>();
-  const later = (fn: () => void, ms: number) => {
-    const id = setTimeout(() => {
-      timers.delete(id);
-      fn();
-    }, ms);
-    timers.add(id);
-  };
-  // Cleared on destroy: an in-flight mock payment then simply never resolves.
-  const sleep = (ms: number) =>
-    new Promise<void>((resolve) => later(resolve, ms));
 
   let changeQueued = false;
   const scheduleChange = () => {
@@ -126,29 +103,28 @@ export function createWebPaywall(
     if (!destroyed) onEvent?.(event, payload);
   };
 
-  // ---------------------------------------------------------- data + macros
+  // ------------------------------------------------------------------ texts
   const plans = (): JsonObject[] =>
     Array.isArray(data.plans) ? data.plans.filter(isObject) : [];
 
-  const macroContext = (): MacroContext => ({
-    locale: state.locale,
-    defaultLocale: options.defaultLocale || "en",
-    erase: !!options.hosted,
-  });
-  const txt = (value: unknown) => formatText(value, macroContext());
-  // The server's text of the data path `key`, else `value` through the macros.
+  // The rendered text of the data path `key`; else `value` in the current
+  // language, where Liquid nobody rendered shows empty; else, for a path the
+  // data lacks, the system text (`_system` fragment).
   const keyed = (key: string, value: unknown) => {
-    const rendered =
-      texts && (textsLocale == null || textsLocale === state.locale)
-        ? texts["$" + key]
-        : undefined;
-    return typeof rendered === "string" ? rendered : txt(value);
+    const rendered = texts?.["$" + key];
+    if (typeof rendered === "string") return rendered;
+    if (value === undefined) return systemText(key, state.locale);
+    const text = translate(value, state.locale, defaultLocale);
+    return hasLiquid(text) ? "" : text;
   };
   const text = (path: string) => keyed(path, getPath(data, path));
+  // A text the runtime draws itself: an empty one takes the system text.
+  const ownText = (path: string) =>
+    text(path) || systemText(path, state.locale);
   // A field of the selected plan: `plans.<index>.<field>`.
   const planText = (field: string) =>
     state.plan == null
-      ? txt(undefined)
+      ? ""
       : keyed(`plans.${state.plan}.${field}`, currentPlan()?.[field]);
 
   const currentPlan = () =>
@@ -162,38 +138,46 @@ export function createWebPaywall(
   const productRef = () => ({ bundle_id: currentProduct()?.bundle_id });
 
   // ----------------------------------------------------------------- render
-  const setGlyph = (node: HTMLElement, value: unknown) =>
-    node.style.setProperty("--wp-icon", cssUrl(resolveIcon(value)));
-
+  // The tokens set from data, dropped before the next data writes its own.
+  let tokens: string[] = [];
   function applyTheme() {
+    tokens.forEach((name) => root.style.removeProperty(name));
+    tokens = [];
+    const token = (name: string, value: string) => {
+      root.style.setProperty(name, value);
+      tokens.push(name);
+    };
+    // colors: one key per CSS token, `text_secondary` → --wp-text-secondary
+    const colors = isObject(data.colors) ? data.colors : {};
+    Object.entries(colors).forEach(([key, value]) => {
+      if (typeof value === "string" && value.trim()) {
+        token("--wp-" + key.replace(/_/g, "-"), value.trim());
+      }
+    });
     const theme = isObject(data.theme) ? data.theme : {};
-    const mode =
-      state.theme || (typeof theme.mode === "string" ? theme.mode : "dark");
-    root.dataset.theme = mode;
-    // colors live in their own slugs: theme_dark / theme_light
-    const tokens = data[`theme_${mode}`];
-    if (isObject(tokens)) {
-      Object.entries(tokens).forEach(([key, value]) => {
-        root.style.setProperty("--wp-" + key.replace(/_/g, "-"), String(value));
-      });
+    if (typeof theme.font === "string" && theme.font) {
+      token("--wp-font-family", JSON.stringify(theme.font));
     }
-    if (theme.font) {
-      root.style.setProperty("--wp-font-family", JSON.stringify(theme.font));
+    if (typeof theme.heading_font === "string" && theme.heading_font) {
+      token("--wp-heading-font-family", JSON.stringify(theme.heading_font));
     }
-    if (theme.heading_font) {
-      root.style.setProperty(
-        "--wp-heading-font-family",
-        JSON.stringify(theme.heading_font),
-      );
+    if (typeof theme.radius === "number") {
+      token("--wp-radius", theme.radius + "px");
     }
-    if (theme.radius != null) {
-      root.style.setProperty("--wp-radius", theme.radius + "px");
-    }
+    // light or dark by the background: the data's, else the template's own
+    // CSS value
+    const background =
+      (typeof colors.background === "string" && colors.background.trim()) ||
+      doc.defaultView
+        ?.getComputedStyle(root)
+        .getPropertyValue("--wp-background")
+        .trim();
+    root.dataset.theme = colorModeOf(background);
   }
 
-  // data-bind[-src|-href|-icon] = schema data paths; data-item-bind|-src|-href|-icon = relative to a list item
-  // at `base` (`plans.0`), the key of its server texts.
-  // `textsOnly`: a texts redraw, which leaves images, links and icons alone.
+  // data-bind[-src|-href] = data paths; data-item-bind|-src|-href = relative
+  // to a list item at `base` (`plans.0`), the key of its rendered texts.
+  // `textsOnly`: a texts redraw, which leaves images and links alone.
   function bind(
     scope: HTMLElement,
     source: unknown,
@@ -221,13 +205,18 @@ export function createWebPaywall(
       node.classList.toggle("is-empty", !value);
     });
     if (textsOnly) return;
-    each("-src", (node, path) =>
-      node.setAttribute("src", resolveIcon(getPath(source, path))),
-    );
+    // An empty image hides, so the template can show its own fallback. Inline
+    // style: template CSS that sets `display` beats [hidden].
+    each("-src", (node, path) => {
+      const src = imageSrc(getPath(source, path));
+      if (src) node.setAttribute("src", src);
+      else node.removeAttribute("src");
+      node.hidden = !src;
+      node.style.display = src ? "" : "none";
+    });
     each("-href", (node, path) =>
       node.setAttribute("href", safeHref(getPath(source, path))),
     );
-    each("-icon", (node, path) => setGlyph(node, getPath(source, path)));
   }
 
   // Items already drawn are bound again in place: new nodes would replay the
@@ -263,11 +252,6 @@ export function createWebPaywall(
           list.insertBefore(node, drawn.slice(i + 1).find(Boolean) ?? null);
         }
         node.style.setProperty("--i", String(i));
-        if (isObject(item) && typeof item.icon_mode === "string") {
-          node.dataset.iconMode = item.icon_mode;
-        } else {
-          delete node.dataset.iconMode;
-        }
         bind(node, item, "item-", `${path}.${i}`);
       });
       const hidden =
@@ -320,7 +304,7 @@ export function createWebPaywall(
     const label = $("wp-cta-label");
     if (!label) return;
     if (state.status === "processing") {
-      label.textContent = text("payment.processing");
+      label.textContent = ownText("payment.processing");
     } else if (label.dataset.planBind) {
       label.textContent = planText(label.dataset.planBind);
     } else {
@@ -330,13 +314,10 @@ export function createWebPaywall(
 
   function renderSuccessPage() {
     const page = isObject(data.success_page) ? data.success_page : {};
-    const css = typeof page.css === "string" ? page.css : "";
-    // a texts redraw lands here too: no stylesheet re-parse for nothing
-    if (successStyle.textContent !== css) successStyle.textContent = css;
     successPage.render(
-      (field: SuccessField) =>
+      (field) =>
         keyed(`success_page.${field}`, page[field]) ||
-        defaultSuccessText(field, state.locale),
+        systemText(`success_page.${field}`, state.locale),
     );
   }
 
@@ -355,7 +336,7 @@ export function createWebPaywall(
     const errorText = $("wp-error-text");
     if (errorText) {
       errorText.textContent =
-        message || text("errors." + key) || text("errors.generic");
+        message || ownText("errors." + key) || ownText("errors.generic");
     }
     root.classList.add("has-error");
     scheduleChange();
@@ -367,17 +348,18 @@ export function createWebPaywall(
     scheduleChange();
   }
 
-  let submitVisible = true;
+  let submitVisible = !!checkout.submit;
   function renderSubmit() {
     // Inline style: template CSS sets `display` on .wp__cta and beats [hidden].
     const cta = $("wp-cta");
     if (cta) cta.style.display = submitVisible ? "" : "none";
   }
 
-  // countdown for any [data-countdown] node: minutes from data path, restarts on mount
+  // countdown for any [data-countdown] node: `timer.minutes` from the start
   let countdownTimer: ReturnType<typeof setInterval> | undefined;
-  let countdownEnd = 0;
-  function renderExtras() {
+  const countdownEnd =
+    Date.now() + (Number(getPath(data, "timer.minutes")) || 0) * 60000;
+  function renderCountdown() {
     const nodes = root.querySelectorAll<HTMLElement>("[data-countdown]");
     clearInterval(countdownTimer);
     countdownTimer = undefined;
@@ -402,7 +384,7 @@ export function createWebPaywall(
     renderSubmit();
     renderSuccessPage();
     setStatus(state.status);
-    renderExtras();
+    renderCountdown();
     if (checkoutMounted) void checkout.refresh?.();
   }
 
@@ -426,12 +408,8 @@ export function createWebPaywall(
     renderSuccessPage();
   }
 
-  function setTexts(next: Record<string, string> | null, locale?: string) {
-    const nextLocale = locale ?? null;
-    if (nextLocale === textsLocale && sameTexts(texts, next)) return;
+  function setTexts(next: Record<string, string> | null) {
     texts = next ? { ...next } : null;
-    textsLocale = nextLocale;
-    if (!state.template) return;
     renderTexts();
     // The form draws its own texts (ctx.text). Later, not now: the checkout
     // may be setting these texts from inside its own plan handling.
@@ -442,57 +420,7 @@ export function createWebPaywall(
     }
   }
 
-  // An edit in the builder: the texts of changed fields are the old data's
-  // until the next server answer, so they go and the field shows its own data.
-  // A collection field compares itself and its item's product: a plan that
-  // moved up keeps its text but not its bundle, and so not its price, while an
-  // edit of another field of the plan (title, badge) keeps the price.
-  function dropStaleTexts(prev: WebPaywallData, next: WebPaywallData) {
-    if (!texts) return;
-    const source = (from: WebPaywallData, key: string) => {
-      const path = key.slice(1);
-      const item = COLLECTION_KEY.exec(key);
-      return JSON.stringify(
-        item
-          ? [getPath(from, path), getPath(from, `${item[1]}.product`)]
-          : getPath(from, path),
-      );
-    };
-    const kept = Object.fromEntries(
-      Object.entries(texts).filter(
-        ([key]) => source(prev, key) === source(next, key),
-      ),
-    );
-    texts = Object.keys(kept).length ? kept : null;
-  }
-
-  const sameTexts = (
-    a: Record<string, string> | null,
-    b: Record<string, string> | null,
-  ) => {
-    if (!a || !b) return a === b;
-    const keys = Object.keys(a);
-    return (
-      keys.length === Object.keys(b).length &&
-      keys.every((key) => b[key] === a[key])
-    );
-  };
-
   // --------------------------------------------------------------- checkout
-  const checkout: WebPaywallCheckout =
-    options.checkout ??
-    createMockCheckout({
-      wallet: () => state.wallet,
-      onWallet: (available) => {
-        if (destroyed) return;
-        state.walletAvailable = available;
-        scheduleChange();
-        emit("wallet", { available, source: state.wallet });
-      },
-      sleep,
-      simulatePayments: options.simulatePayments ?? true,
-    });
-
   const checkoutContext: CheckoutContext = {
     doc,
     locale: () => state.locale,
@@ -519,19 +447,8 @@ export function createWebPaywall(
 
   // setPlan and refresh reach the checkout only between mount and unmount.
   let checkoutMounted = false;
-  const unmountCheckout = () => {
-    checkoutMounted = false;
-    try {
-      checkout.unmount();
-    } catch {
-      /* already gone */
-    }
-  };
 
   async function mountCheckout() {
-    unmountCheckout();
-    submitVisible = !!checkout.submit;
-    renderSubmit();
     const slot = root.querySelector<HTMLElement>(CHECKOUT_SLOT);
     if (!slot) return;
     slot.textContent = "";
@@ -579,40 +496,6 @@ export function createWebPaywall(
   const eventElement = (e: Event) =>
     e.target instanceof Element ? e.target : null;
 
-  function bindPress() {
-    let pressed: Element | null = null;
-    let pressedAt = 0;
-    const down = (e: Event) => {
-      const node = eventElement(e)?.closest("[data-press]");
-      if (!node || !root.contains(node)) return;
-      pressed = node;
-      pressedAt = Date.now();
-      node.classList.add("is-press");
-    };
-    const up = () => {
-      if (!pressed) return;
-      const node = pressed;
-      pressed = null;
-      later(
-        () => node.classList.remove("is-press"),
-        Math.max(0, 220 - (Date.now() - pressedAt)),
-      );
-    };
-    root.addEventListener("touchstart", down, { passive: true, signal });
-    root.addEventListener(
-      "mousedown",
-      (e) => {
-        if (e.button === 0) down(e);
-      },
-      { signal },
-    );
-    // release can happen outside the paywall, hence document
-    (["touchend", "touchcancel", "mouseup"] as const).forEach((type) =>
-      doc.addEventListener(type, up, { signal }),
-    );
-  }
-
-  // listeners live on #wp-root, so they survive template re-mounts
   root.addEventListener(
     "click",
     (e) => {
@@ -646,87 +529,25 @@ export function createWebPaywall(
     },
     { signal },
   );
+  // Press feedback is the template's `:active`; iOS Safari applies it only
+  // with a touch listener on the way.
+  root.addEventListener("touchstart", () => {}, { passive: true, signal });
 
   // ------------------------------------------------------------------ mount
-  const findTemplate = (name?: string) =>
-    templates.find((tpl) => tpl.name === name) ?? templates[0];
-
-  const saveDraft = () => {
-    if (!state.template) return;
-    saved[state.template] = { data: clone(data) };
-  };
-
-  async function mount(name?: string, nextData?: WebPaywallData) {
-    const tpl = findTemplate(name);
-    // keys of another template's fields, or of the data being replaced
-    if (state.template && (state.template !== tpl.name || nextData)) {
-      texts = textsLocale = null;
-    }
-    saveDraft();
-    unmountCheckout();
-    templateStyle.textContent = tpl.css;
-    root.className = "wp";
-    root.removeAttribute("style");
-    root.dataset.template = tpl.name;
-    // API html shares this page's origin. Strip script, iframe, object, embed,
-    // on* handlers and javascript: URLs before the nodes are inserted.
-    root.replaceChildren(
-      neutralizeWebPaywallHtml(tpl.html, doc),
-      successPage.node,
-    );
-    data = clone(nextData ?? saved[tpl.name]?.data ?? tpl.data);
-    const minutes = Number(getPath(data, "timer.minutes")) || 0;
-    countdownEnd = Date.now() + minutes * 60000;
-    if (state.template) state.theme = null;
-    Object.assign(state, {
-      template: tpl.name,
-      plan: null,
-      status: "idle",
-      error: null,
-    });
-    renderAll();
-    await mountCheckout();
-    if (!destroyed) emit("template", { template: tpl.name });
-    return data;
-  }
-
-  bindPress();
-  const ready = mount(options.template).then(() =>
-    emit("shown", { user_id: userId }),
-  );
+  renderAll();
+  const ready = mountCheckout().then(() => emit("shown"));
 
   return {
     state,
     ready,
-    get templates() {
-      return templates.map(({ name, title }) => ({ name, title }));
-    },
-    get defaults() {
-      return findTemplate(state.template ?? undefined).data;
-    },
     get data() {
       return data;
-    },
-    mount,
-    setData(next: WebPaywallData) {
-      dropStaleTexts(data, next);
-      data = next;
-      renderAll();
     },
     updateData(recipe: (draft: WebPaywallData) => void) {
       const next = clone(data);
       recipe(next);
-      dropStaleTexts(data, next);
       data = next;
       renderAll();
-    },
-    resetData() {
-      // the texts were rendered from the data being dropped
-      texts = textsLocale = null;
-      data = clone(findTemplate(state.template ?? undefined).data);
-      state.plan = null;
-      renderAll();
-      return data;
     },
     setPlan(index: number) {
       state.plan = index;
@@ -737,14 +558,6 @@ export function createWebPaywall(
       renderAll();
     },
     setTexts,
-    setTheme(mode: ThemeMode) {
-      state.theme = mode;
-      renderAll();
-    },
-    async setWallet(mode: WalletMode) {
-      state.wallet = mode;
-      if (checkoutMounted) await checkout.refresh?.();
-    },
     preview(status: PreviewStatus) {
       clearError();
       if (status === "error") {
@@ -754,16 +567,17 @@ export function createWebPaywall(
         setStatus(status);
       }
     },
-    format: (value: unknown) => txt(value),
     destroy() {
       if (destroyed) return;
-      saveDraft();
       destroyed = true;
       listeners.abort();
       clearInterval(countdownTimer);
-      timers.forEach((id) => clearTimeout(id));
-      timers.clear();
-      unmountCheckout();
+      checkoutMounted = false;
+      try {
+        checkout.unmount();
+      } catch {
+        /* already gone */
+      }
       container.textContent = "";
     },
   };

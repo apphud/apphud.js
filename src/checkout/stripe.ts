@@ -11,6 +11,12 @@ import type {
   StripeElementLocale,
   StripeExpressCheckoutElementConfirmEvent,
 } from "@stripe/stripe-js-endive";
+import {
+  paymentLayout,
+  paymentParts,
+  walletHeight,
+  type PaymentLayout,
+} from "../renderer/payment-layout";
 import type {
   CheckoutContext,
   PayResult,
@@ -26,17 +32,19 @@ import { checkoutText } from "./texts";
 // Stripe on the hosted page (apphud-js-plan.md п. 9). Each plan gets a Checkout
 // Session of the new contract (ui_mode: elements) when it is selected; its
 // Express Checkout Element (Apple Pay, Google Pay) and Payment Element fill the
-// slot. The template's pay button confirms the card, a wallet confirms itself;
-// the session id goes to sync. Link and PayPal stay hidden: they fail in
-// WebViews. Stripe.js is v10, the release train of the API version the backend
-// creates sessions with (2026-09-30.endive).
+// slot, laid out by the screen's `payment.layout` (renderer/payment-layout.ts).
+// The template's pay button confirms the card, a wallet confirms itself; the
+// session id goes to sync. Link and PayPal stay hidden: they fail in WebViews.
+// Stripe.js is v10, the release train of the API version the backend creates
+// sessions with (2026-09-30.endive).
 
 export interface StripeCheckoutOptions {
   api: ApiClient;
   payload: PagePayload;
   provider: PageProvider;
   complete: (payment: CompletedPayment) => Promise<PayResult>;
-  // The template's theme (`dark`, `light`): Stripe's fields follow it.
+  // The page's `dark` or `light` (#wp-root[data-theme], by its background):
+  // Stripe's fields and the wallet button follow it.
   theme: () => string;
   loadStripe?: (
     token: string,
@@ -50,22 +58,33 @@ interface Session {
   // from the checkout answer, not the payload: the Stripe customer may already
   // have an email from an earlier purchase
   emailRequired: boolean;
+  // a subscription: the wallet button says "Subscribe", else "Buy"
+  recurring: boolean;
 }
 
 type Prepared =
   { ok: true; session: Session } | { ok: false; error: PayResult };
 
 const STYLE = `
-.aph-stripe { display: flex; flex-direction: column; gap: 10px; font: inherit; }
-.aph-stripe__or { display: none; color: var(--wp-text-tertiary, #888); font-size: 13px; text-align: center; }
-.aph-stripe.has-wallet .aph-stripe__or { display: block; }
+.aph-stripe { position: relative; display: flex; flex-direction: column; gap: 10px; font: inherit; }
+.aph-stripe [hidden] { display: none !important; }
+.aph-stripe__express.is-pending { min-height: var(--aph-wallet-height, 48px); }
+.aph-stripe__express.is-off {
+  position: absolute; top: 0; left: 0; width: 100%; height: 0;
+  overflow: hidden; visibility: hidden; pointer-events: none;
+}
+.aph-stripe__or { color: var(--wp-text-tertiary, #888); font-size: 13px; text-align: center; }
+.aph-stripe__link {
+  align-self: center; padding: 4px 8px; border: 0; background: none; cursor: pointer;
+  color: var(--wp-accent, inherit); font: inherit; font-size: 15px; font-weight: 600;
+}
+.aph-stripe__pay { display: flex; flex-direction: column; gap: 10px; }
 .aph-stripe__email {
   box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; outline: 0;
   border: 1px solid var(--wp-field-border, #ccc); border-radius: var(--wp-radius, 12px);
   background: var(--wp-field, transparent); color: var(--wp-text, inherit);
   font: inherit; font-size: 16px;
 }
-.aph-stripe__email[hidden] { display: none; }
 .aph-stripe__email::placeholder { color: var(--wp-text-tertiary, #888); }
 .aph-stripe__email.is-invalid { border-color: var(--wp-danger, #e5344f); }
 `;
@@ -73,14 +92,9 @@ const STYLE = `
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HEX = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
 
-const EXPRESS_OPTIONS = {
-  paymentMethods: {
-    link: "never",
-    paypal: "never",
-    amazonPay: "never",
-    klarna: "never",
-  },
-} as StripeCheckoutExpressCheckoutElementOptions;
+// No wallet answer (the element's `ready`) within this time: the page shows
+// the card form, and a wallet that answers later joins it.
+export const WALLET_TIMEOUT = 8000;
 
 export function createStripeCheckout(
   options: StripeCheckoutOptions,
@@ -93,6 +107,8 @@ export function createStripeCheckout(
     root: HTMLElement;
     express: HTMLElement;
     or: HTMLElement;
+    link: HTMLButtonElement;
+    pay: HTMLElement;
     email: HTMLInputElement;
     card: HTMLElement;
   } | null = null;
@@ -101,6 +117,18 @@ export function createStripeCheckout(
   // the session whose elements are in the slot
   let shown: Session | null = null;
   let cardComplete = false;
+  let layout: PaymentLayout = "wallet_card_inline";
+  // The device has a wallet: the first answer of an Express Checkout Element
+  // (or of the timeout), kept for the page, since plans do not change it.
+  let wallet: boolean | null = null;
+  let walletTimer: ReturnType<typeof setTimeout> | undefined;
+  // the Express Checkout Element in the slot has answered
+  let expressReady = false;
+  // The buyer opened the card form, or a wallet joined the card fallback.
+  // Kept across plan switches.
+  let cardOpen = false;
+  // the selected plan's session was refused: the pay button retries it
+  let failed = false;
   // Bumped on every plan switch: a session that arrives late is not shown.
   let seq = 0;
   let stripe: Promise<Stripe | null> | null = null;
@@ -129,18 +157,26 @@ export function createStripeCheckout(
     return stripe;
   };
 
-  // Stripe's fields take the template's colors from the slot's CSS tokens.
-  const appearance = (): Appearance => {
+  // The slot's CSS tokens, inherited from the template through the <slot>.
+  const token = (name: string) => {
     const style =
       frame && frame.ownerDocument.defaultView?.getComputedStyle(frame);
-    const token = (name: string) =>
-      style?.getPropertyValue(name).trim() || undefined;
+    return style?.getPropertyValue(name).trim() || undefined;
+  };
+
+  // The wallet button copies the template's pay button: its height and radius.
+  const buttonHeight = () => walletHeight(token("--wp-cta-height"));
+
+  // Stripe's fields take the template's colors; the wallet button the pay
+  // button's radius (`borderRadius`), the card fields the template's own.
+  const appearance = (): Appearance => {
     const background = token("--wp-background");
+    const radius = token("--wp-radius");
     const variables = Object.fromEntries(
       Object.entries({
         colorPrimary: token("--wp-accent"),
         colorDanger: token("--wp-danger"),
-        borderRadius: token("--wp-radius"),
+        borderRadius: token("--wp-cta-radius") ?? radius,
         // Stripe takes no gradients or transparency here
         colorBackground: background && HEX.test(background) ? background : "",
       }).filter(([, value]) => value),
@@ -148,7 +184,27 @@ export function createStripeCheckout(
     return {
       theme: options.theme() === "light" ? "stripe" : "night",
       variables,
+      ...(radius && { rules: { ".Input": { borderRadius: radius } } }),
     };
+  };
+
+  const expressOptions = (session: Session) => {
+    const type = session.recurring ? "subscribe" : "buy";
+    const color = options.theme() === "light" ? "black" : "white";
+    return {
+      paymentMethods: {
+        link: "never",
+        paypal: "never",
+        amazonPay: "never",
+        klarna: "never",
+      },
+      buttonType: { applePay: type, googlePay: type },
+      buttonTheme: { applePay: color, googlePay: color },
+      buttonHeight: buttonHeight(),
+      // one full-width button: a device offers one of the two anyway
+      layout: { maxColumns: 1, maxRows: 1, overflow: "never" },
+      paymentMethodOrder: ["apple_pay", "google_pay"],
+    } as StripeCheckoutExpressCheckoutElementOptions;
   };
 
   const returnUrl = () => frame?.ownerDocument.defaultView?.location.href;
@@ -184,6 +240,7 @@ export function createStripeCheckout(
           sdk,
           actions: loaded.actions,
           emailRequired: created.emailRequired,
+          recurring: !!loaded.actions.getSession().recurring,
         },
       };
     })().catch((error) => failure("stripe_error", String(error)));
@@ -270,6 +327,47 @@ export function createStripeCheckout(
     );
   }
 
+  // Shows the parts of the layout for what is known now; the pay button only
+  // for a plan with a bundle.
+  function relayout() {
+    if (!ctx || !box) return;
+    const parts = paymentParts(layout, wallet, cardOpen);
+    const mounting = parts.express && !expressReady;
+    box.express.classList.toggle("is-pending", parts.placeholder || mounting);
+    box.express.classList.toggle(
+      "is-off",
+      !parts.express && !parts.placeholder,
+    );
+    box.or.hidden = !parts.divider;
+    box.link.hidden = !parts.link;
+    box.pay.hidden = !parts.card;
+    ctx.setSubmit(!!bundleId && (parts.cta || failed));
+  }
+
+  function answer(available: boolean) {
+    clearTimeout(walletTimer);
+    walletTimer = undefined;
+    // the buyer may be filling the card already: it stays
+    if (available && wallet === false) cardOpen = true;
+    wallet = available;
+    relayout();
+  }
+
+  function waitForWallet() {
+    if (wallet !== null || walletTimer) return;
+    walletTimer = setTimeout(() => {
+      walletTimer = undefined;
+      if (wallet === null) answer(false);
+    }, WALLET_TIMEOUT);
+  }
+
+  function openCard() {
+    cardOpen = true;
+    relayout();
+    if (box && !box.email.hidden) box.email.focus();
+    else shown?.sdk.getPaymentElement()?.focus();
+  }
+
   function hide() {
     if (shown) {
       shown.sdk.getExpressCheckoutElement()?.destroy();
@@ -277,7 +375,7 @@ export function createStripeCheckout(
       shown = null;
     }
     cardComplete = false;
-    box?.root.classList.remove("has-wallet");
+    expressReady = false;
   }
 
   // Until a session answers, the page's flag guesses; the session decides.
@@ -293,12 +391,20 @@ export function createStripeCheckout(
     showEmail(session.emailRequired);
     session.sdk.changeAppearance(appearance());
 
-    const express = session.sdk.createExpressCheckoutElement(EXPRESS_OPTIONS);
+    const express = session.sdk.createExpressCheckoutElement(
+      expressOptions(session),
+    );
     express.on("ready", (event) => {
-      const available = Object.values(event.availablePaymentMethods ?? {}).some(
-        Boolean,
-      );
-      box?.root.classList.toggle("has-wallet", available);
+      if (shown !== session) return;
+      expressReady = true;
+      const methods = event.availablePaymentMethods;
+      answer(!!(methods?.applePay || methods?.googlePay));
+    });
+    // an element that cannot load is no wallet: the card form shows
+    express.on("loaderror", () => {
+      if (shown !== session) return;
+      expressReady = true;
+      answer(false);
     });
     express.on("confirm", (event) => payWallet(session, event));
     express.mount(box.express);
@@ -311,6 +417,7 @@ export function createStripeCheckout(
       cardComplete = event.complete;
     });
     card.mount(box.card);
+    relayout();
   }
 
   // Shows the selected plan's form; `wait` keeps the paywall in processing
@@ -318,17 +425,18 @@ export function createStripeCheckout(
   async function show(wait: boolean) {
     const token = ++seq;
     hide();
-    if (!ctx || !bundleId) {
-      ctx?.setSubmit(false);
-      return;
-    }
-    ctx.setSubmit(true);
+    failed = false;
+    relayout();
+    if (!ctx || !bundleId) return;
+    waitForWallet();
     const bundle = bundleId;
     const prepared = await (wait
       ? ctx.wait(() => prepare(bundle))
       : prepare(bundle));
     if (token !== seq || !ctx || !box) return;
     if (!prepared.ok) {
+      failed = true;
+      relayout();
       ctx.fail(prepared.error);
       return;
     }
@@ -338,7 +446,15 @@ export function createStripeCheckout(
   function renderTexts() {
     if (!ctx || !box) return;
     box.or.textContent = checkoutText(ctx, "payment.divider");
+    box.link.textContent = checkoutText(ctx, "payment.card_link");
     box.email.placeholder = checkoutText(ctx, "payment.email_placeholder");
+  }
+
+  // the screen's layout and the pay button's height
+  function readTemplate() {
+    if (!ctx || !box) return;
+    layout = paymentLayout(ctx.text("payment.layout"));
+    box.root.style.setProperty("--aph-wallet-height", `${buttonHeight()}px`);
   }
 
   return {
@@ -361,6 +477,16 @@ export function createStripeCheckout(
       const root = el("div", "aph-stripe");
       const express = el("div", "aph-stripe__express");
       const or = el("div", "aph-stripe__or");
+      const link = el("button", "aph-stripe__link");
+      link.type = "button";
+      link.addEventListener(
+        "click",
+        () => {
+          if (ctx && !ctx.busy()) openCard();
+        },
+        { signal: listeners.signal },
+      );
+      const pay = el("div", "aph-stripe__pay");
       const card = el("div", "aph-stripe__card");
       const email = el("input", "aph-stripe__email");
       email.type = "email";
@@ -376,10 +502,13 @@ export function createStripeCheckout(
         },
         { signal: listeners.signal },
       );
-      root.append(express, or, email, card);
+      pay.append(email, card);
+      root.append(express, or, link, pay);
       target.append(style, root);
-      box = { root, express, or, email, card };
+      box = { root, express, or, link, pay, email, card };
       renderTexts();
+      readTemplate();
+      relayout();
       // warm up Stripe.js while the buyer reads the paywall
       void ensureStripe().catch(() => {});
     },
@@ -392,6 +521,11 @@ export function createStripeCheckout(
     submit() {
       if (!ctx || ctx.busy() || !bundleId) return;
       ctx.clearError();
+      // wallet_card_on_tap: the first press opens the card form
+      if (!paymentParts(layout, wallet, cardOpen).card) {
+        openCard();
+        return;
+      }
       if (!shown) {
         // pressed before the form loaded, or after it failed to
         void show(true);
@@ -415,11 +549,17 @@ export function createStripeCheckout(
     },
     refresh() {
       renderTexts();
+      readTemplate();
       shown?.sdk.changeAppearance(appearance());
+      relayout();
     },
     unmount() {
       seq++;
       hide();
+      clearTimeout(walletTimer);
+      walletTimer = undefined;
+      cardOpen = false;
+      failed = false;
       listeners?.abort();
       listeners = null;
       if (frame) frame.textContent = "";

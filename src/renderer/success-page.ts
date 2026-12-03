@@ -1,9 +1,9 @@
-import { resolveIcon } from "./icons";
+import { builtinIcon } from "./icons";
 import { cssUrl, safeReturnUrl } from "./safe-url";
 
 // One success page for every template (apphud-js-plan.md п. 13). The markup and
-// base CSS live here; the screen's `success_page` model holds the texts and
-// extra CSS. It covers the paywall while #wp-root is `is-success`.
+// CSS live here; the screen's `success_page` holds the texts (the system texts
+// when it has none). It covers the paywall while #wp-root is `is-success`.
 export const SUCCESS_FIELDS = [
   "title",
   "subtitle",
@@ -11,24 +11,6 @@ export const SUCCESS_FIELDS = [
   "no_return_text",
 ] as const;
 export type SuccessField = (typeof SUCCESS_FIELDS)[number];
-
-const DEFAULTS: Record<SuccessField, Record<string, string>> = {
-  title: { en: "Payment successful", ru: "Оплата прошла" },
-  subtitle: {
-    en: "Your subscription is active.",
-    ru: "Подписка активна.",
-  },
-  button: { en: "Return to the app", ru: "Вернуться в приложение" },
-  no_return_text: {
-    en: "Go back to the app to start using your subscription.",
-    ru: "Вернитесь в приложение, чтобы начать пользоваться подпиской.",
-  },
-};
-
-export const defaultSuccessText = (field: SuccessField, locale: string) =>
-  DEFAULTS[field][locale] ??
-  DEFAULTS[field][locale.split("-")[0]] ??
-  DEFAULTS[field].en;
 
 export const SUCCESS_CSS = `
 .aph-success {
@@ -82,7 +64,7 @@ export function createSuccessPage(
   const node = el("section", "aph-success");
   node.setAttribute("aria-live", "polite");
   const icon = el("div", "aph-success__icon");
-  icon.style.setProperty("--aph-check", cssUrl(resolveIcon("@check")));
+  icon.style.setProperty("--aph-check", cssUrl(builtinIcon("check")));
   const title = el("h2", "aph-success__title");
   const subtitle = el("p", "aph-success__subtitle");
   const hint = el("p", "aph-success__hint");

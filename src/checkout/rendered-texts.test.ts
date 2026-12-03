@@ -122,7 +122,9 @@ describe("the page checkout's kind", () => {
     document.body.append(host);
     const onKind = vi.fn();
     const paywall = createWebPaywall(host.attachShadow({ mode: "open" }), {
-      templates: [{ name: "t", title: "", html, css: "", schema: [], data }],
+      html,
+      css: "",
+      data,
       checkout: createPageCheckout({
         payload,
         // the transaction never answers: only the kind matters here

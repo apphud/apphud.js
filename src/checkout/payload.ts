@@ -50,6 +50,9 @@ export interface PagePayload {
   // The language the server rendered the texts in; null: an older backend,
   // the page takes the customer's or the browser's.
   locale: string | null;
+  // The app's default language: a text missing in the page's language takes
+  // it before `en`. null: an older backend.
+  defaultLocale: string | null;
   // Texts of the screen the server rendered with Liquid, by kind and key
   // (`$plans.0.title`); null: an older backend, the data renders as is.
   renderedTexts: Partial<Record<TextsKind, Record<string, string>>> | null;
@@ -168,6 +171,7 @@ export function parsePayload(raw: unknown, search = ""): PagePayload {
     returnUrls: readReturnUrls(value.return_urls),
     successUrl: str(value.success_url),
     locale: str(value.locale),
+    defaultLocale: str(value.default_locale),
     renderedTexts: readRenderedTexts(value.rendered_texts),
     debug: new URLSearchParams(search).get("debug"),
   };

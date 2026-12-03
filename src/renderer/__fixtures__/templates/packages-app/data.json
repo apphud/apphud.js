@@ -1,48 +1,7 @@
 {
   "theme": {
-    "mode": "light",
     "font": "Montserrat",
     "radius": 16
-  },
-  "theme_dark": {
-    "background": "#14110F",
-    "surface": "#1E1A17",
-    "surface_soft": "#2A211B",
-    "border": "#342C26",
-    "text": "#F7F3EF",
-    "text_secondary": "#B8AFA7",
-    "text_tertiary": "#7E766F",
-    "accent": "#FF7A2F",
-    "accent_soft": "rgba(255, 122, 47, 0.14)",
-    "accent_ring": "rgba(255, 122, 47, 0.24)",
-    "on_accent": "#FFFFFF",
-    "button": "#20C77A",
-    "on_button": "#FFFFFF",
-    "star": "#FFB21E",
-    "danger": "#FF5C75",
-    "danger_soft": "rgba(255, 92, 117, 0.12)",
-    "field": "#1E1A17",
-    "field_border": "#3E352E"
-  },
-  "theme_light": {
-    "background": "#FFFDFB",
-    "surface": "#FFFFFF",
-    "surface_soft": "#FFF4EB",
-    "border": "#F1E4D8",
-    "text": "#212121",
-    "text_secondary": "#5E5A57",
-    "text_tertiary": "#9C958F",
-    "accent": "#FB6514",
-    "accent_soft": "rgba(251, 101, 20, 0.10)",
-    "accent_ring": "rgba(251, 101, 20, 0.18)",
-    "on_accent": "#FFFFFF",
-    "button": "#12B76A",
-    "on_button": "#FFFFFF",
-    "star": "#FFB21E",
-    "danger": "#E5344F",
-    "danger_soft": "rgba(229, 52, 79, 0.08)",
-    "field": "#FFFFFF",
-    "field_border": "#E4DCD4"
   },
   "timer": {
     "minutes": 10,
@@ -202,22 +161,14 @@
     "default_plan": 1
   },
   "payment": {
+    "layout": "wallet_card_inline",
+    "card_link": {
+      "en": "Pay with card",
+      "ru": "Оплатить картой"
+    },
     "title": {
       "en": "Payment method",
       "ru": "Способ оплаты"
-    },
-    "apple_pay_type": "subscribe",
-    "number_placeholder": {
-      "en": "Card number",
-      "ru": "Номер карты"
-    },
-    "expiry_placeholder": {
-      "en": "MM / YY",
-      "ru": "ММ / ГГ"
-    },
-    "cvc_placeholder": {
-      "en": "CVC",
-      "ru": "CVC"
     },
     "processing": {
       "en": "Processing…",
@@ -295,7 +246,26 @@
     "no_return_text": {
       "en": "Go back to the app to start using your subscription.",
       "ru": "Вернитесь в приложение, чтобы начать пользоваться подпиской."
-    },
-    "css": ""
+    }
+  },
+  "colors": {
+    "background": "#FFFDFB",
+    "surface": "#FFFFFF",
+    "surface_soft": "#FFF4EB",
+    "border": "#F1E4D8",
+    "text": "#212121",
+    "text_secondary": "#5E5A57",
+    "text_tertiary": "#9C958F",
+    "accent": "#FB6514",
+    "accent_soft": "rgba(251, 101, 20, 0.10)",
+    "accent_ring": "rgba(251, 101, 20, 0.18)",
+    "on_accent": "#FFFFFF",
+    "button": "#12B76A",
+    "on_button": "#FFFFFF",
+    "star": "#FFB21E",
+    "danger": "#E5344F",
+    "danger_soft": "rgba(229, 52, 79, 0.08)",
+    "field": "#FFFFFF",
+    "field_border": "#E4DCD4"
   }
 }

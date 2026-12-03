@@ -62,8 +62,9 @@ const setup = (answer: ApiResponse) => {
   const complete = vi.fn(async (): Promise<PayResult> => ({ ok: true }));
   const events: [string, Record<string, unknown>][] = [];
   const paywall = createWebPaywall(shadow, {
-    templates: [{ name: "t", title: "", html, css: "", schema: [], data }],
-    template: "t",
+    html,
+    css: "",
+    data,
     checkout: createPageCheckout({
       payload,
       api: { post } as ApiClient,

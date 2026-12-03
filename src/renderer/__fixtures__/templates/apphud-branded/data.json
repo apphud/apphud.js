@@ -1,58 +1,7 @@
 {
   "theme": {
-    "mode": "dark",
     "font": "Inter",
     "radius": 18
-  },
-  "theme_dark": {
-    "background": "#05080F",
-    "glow": "rgba(0, 132, 255, 0.55)",
-    "glow_2": "rgba(77, 176, 255, 0.22)",
-    "surface": "rgba(255, 255, 255, 0.05)",
-    "surface_strong": "rgba(255, 255, 255, 0.10)",
-    "border": "rgba(255, 255, 255, 0.10)",
-    "border_strong": "rgba(255, 255, 255, 0.28)",
-    "text": "#FFFFFF",
-    "text_secondary": "rgba(226, 234, 248, 0.68)",
-    "text_tertiary": "rgba(226, 234, 248, 0.42)",
-    "accent": "#0084FF",
-    "accent_2": "#3AA0FF",
-    "accent_soft": "rgba(0, 132, 255, 0.14)",
-    "accent_strong": "#5CB1FF",
-    "accent_ring": "rgba(0, 132, 255, 0.24)",
-    "on_accent": "#FFFFFF",
-    "badge": "#20BF55",
-    "on_badge": "#FFFFFF",
-    "danger": "#FF5C75",
-    "danger_soft": "rgba(255, 92, 117, 0.12)",
-    "success": "#20BF55",
-    "field": "rgba(255, 255, 255, 0.05)",
-    "field_border": "rgba(255, 255, 255, 0.12)"
-  },
-  "theme_light": {
-    "background": "#F4F7FB",
-    "glow": "rgba(0, 132, 255, 0.22)",
-    "glow_2": "rgba(77, 176, 255, 0.16)",
-    "surface": "#FFFFFF",
-    "surface_strong": "#EEF3F9",
-    "border": "#E2E9F2",
-    "border_strong": "#C3CFDD",
-    "text": "#131A2B",
-    "text_secondary": "#5A687E",
-    "text_tertiary": "#95A2B5",
-    "accent": "#0084FF",
-    "accent_2": "#2B9BFF",
-    "accent_soft": "rgba(0, 132, 255, 0.08)",
-    "accent_strong": "#0073E6",
-    "accent_ring": "rgba(0, 132, 255, 0.16)",
-    "on_accent": "#FFFFFF",
-    "badge": "#20BF55",
-    "on_badge": "#FFFFFF",
-    "danger": "#E5344F",
-    "danger_soft": "rgba(229, 52, 79, 0.08)",
-    "success": "#20BF55",
-    "field": "#FFFFFF",
-    "field_border": "#DCE4EE"
   },
   "header": {
     "app_icon": "@app",
@@ -242,22 +191,14 @@
     "check_icon": "@check"
   },
   "payment": {
-    "apple_pay_type": "subscribe",
+    "layout": "wallet_card_inline",
+    "card_link": {
+      "en": "Pay with card",
+      "ru": "Оплатить картой"
+    },
     "divider": {
       "en": "or",
       "ru": "или"
-    },
-    "number_placeholder": {
-      "en": "Card number",
-      "ru": "Номер карты"
-    },
-    "expiry_placeholder": {
-      "en": "MM / YY",
-      "ru": "ММ / ГГ"
-    },
-    "cvc_placeholder": {
-      "en": "CVC",
-      "ru": "CVC"
     },
     "processing": {
       "en": "Processing…",
@@ -280,7 +221,31 @@
     "no_return_text": {
       "en": "Go back to the app to start using your subscription.",
       "ru": "Вернитесь в приложение, чтобы начать пользоваться подпиской."
-    },
-    "css": ""
+    }
+  },
+  "colors": {
+    "background": "#05080F",
+    "glow": "rgba(0, 132, 255, 0.55)",
+    "glow_2": "rgba(77, 176, 255, 0.22)",
+    "surface": "rgba(255, 255, 255, 0.05)",
+    "surface_strong": "rgba(255, 255, 255, 0.10)",
+    "border": "rgba(255, 255, 255, 0.10)",
+    "border_strong": "rgba(255, 255, 255, 0.28)",
+    "text": "#FFFFFF",
+    "text_secondary": "rgba(226, 234, 248, 0.68)",
+    "text_tertiary": "rgba(226, 234, 248, 0.42)",
+    "accent": "#0084FF",
+    "accent_2": "#3AA0FF",
+    "accent_soft": "rgba(0, 132, 255, 0.14)",
+    "accent_strong": "#5CB1FF",
+    "accent_ring": "rgba(0, 132, 255, 0.24)",
+    "on_accent": "#FFFFFF",
+    "badge": "#20BF55",
+    "on_badge": "#FFFFFF",
+    "danger": "#FF5C75",
+    "danger_soft": "rgba(255, 92, 117, 0.12)",
+    "success": "#20BF55",
+    "field": "rgba(255, 255, 255, 0.05)",
+    "field_border": "rgba(255, 255, 255, 0.12)"
   }
 }

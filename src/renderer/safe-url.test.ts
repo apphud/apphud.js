@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveIcon } from "./icons";
+import { builtinIcon, imageSrc } from "./icons";
 import { cssUrl, safeHref, safeImageSrc, safeReturnUrl } from "./safe-url";
 
 describe("web paywall safe urls", () => {
@@ -33,10 +33,13 @@ describe("web paywall safe urls", () => {
     expect(safeImageSrc(42)).toBe("");
   });
 
-  it("resolves built-in icons before the check", () => {
-    expect(resolveIcon("@check")).toMatch(/^data:image\/svg\+xml/);
-    expect(resolveIcon("@unknown")).toBe("");
-    expect(resolveIcon("javascript:alert(1)")).toBe("");
+  it("keeps built-in icons for the runtime and out of screen data", () => {
+    expect(builtinIcon("check")).toMatch(/^data:image\/svg\+xml/);
+    expect(imageSrc("@check")).toBe("");
+    expect(imageSrc("javascript:alert(1)")).toBe("");
+    expect(imageSrc("https://cdn.example.com/a.png")).toBe(
+      "https://cdn.example.com/a.png",
+    );
   });
 
   it("keeps a url inside its css token", () => {

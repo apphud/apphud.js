@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WEB_PAYWALL_TEMPLATES } from "./__fixtures__/templates";
+import {
+  WEB_PAYWALL_TEMPLATES,
+  type WebPaywallTemplate,
+} from "./__fixtures__/templates";
 import { createWebPaywall } from "./create-web-paywall";
+import { createMockCheckout, type MockCheckoutOptions } from "./mock-checkout";
+import type { PaymentLayout } from "./payment-layout";
 import type {
   CheckoutContext,
   CreateWebPaywallOptions,
   JsonObject,
   PayResult,
   PlanProduct,
-  WebPaywallTemplate,
 } from "./types";
 
 // Microtasks stay real (vitest does not fake queueMicrotask by default): onChange
@@ -20,14 +24,32 @@ const createHost = () => {
   return { host, shadow: host.attachShadow({ mode: "open" }) };
 };
 
-const create = (
-  shadow: ShadowRoot,
-  options: Partial<CreateWebPaywallOptions> = {},
-) =>
-  createWebPaywall(shadow, {
-    templates: WEB_PAYWALL_TEMPLATES,
-    ...options,
+const fixture = (name: string) => {
+  const template = WEB_PAYWALL_TEMPLATES.find((tpl) => tpl.name === name);
+  if (!template) throw new Error(`no fixture ${name}`);
+  return template;
+};
+
+type CreateOptions = Partial<CreateWebPaywallOptions> & {
+  template?: string | WebPaywallTemplate;
+  mock?: MockCheckoutOptions;
+};
+
+// A fixture template (or the given one) with the mock checkout, as the builder
+// mounts it.
+const create = (shadow: ShadowRoot, options: CreateOptions = {}) => {
+  const { template = "apphud_branded", mock: mockOptions, ...rest } = options;
+  const tpl = typeof template === "string" ? fixture(template) : template;
+  const mock = createMockCheckout(mockOptions);
+  const paywall = createWebPaywall(shadow, {
+    html: tpl.html,
+    css: tpl.css,
+    data: tpl.data,
+    checkout: mock.checkout,
+    ...rest,
   });
+  return Object.assign(paywall, { mock });
+};
 
 const rootOf = (shadow: ShadowRoot) => {
   const root = shadow.getElementById("wp-root");
@@ -48,6 +70,9 @@ const typeInto = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
+const textOf = (root: HTMLElement, selector: string) =>
+  root.querySelector(selector)?.textContent;
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -62,8 +87,8 @@ describe("createWebPaywall lifecycle", () => {
     // jsdom's selector engine (nwsapi) adds its own hover listeners to the
     // document on the first query; run one before counting ours.
     document.querySelector(":hover");
-    const add = vi.spyOn(document, "addEventListener");
-    const remove = vi.spyOn(document, "removeEventListener");
+    const add = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
     const onChange = vi.fn();
 
     for (let i = 0; i < 10; i++) {
@@ -77,7 +102,6 @@ describe("createWebPaywall lifecycle", () => {
       });
       await paywall.ready;
 
-      expect(rootOf(shadow).dataset.template).toBe(template);
       expect(rootOf(shadow).lang).toBe(i % 2 ? "ru" : "en");
       if (template === "packages_app") {
         // the countdown is running, so the zero count below means something
@@ -94,6 +118,8 @@ describe("createWebPaywall lifecycle", () => {
     }
 
     const active = add.mock.calls.filter(([type, listener, options]) => {
+      // jsdom's selector engine (nwsapi) watches hover on queried elements
+      if (type === "mouseover" || type === "mouseout") return false;
       const signal = typeof options === "object" ? options.signal : undefined;
       if (signal?.aborted) return false;
       return !remove.mock.calls.some(
@@ -110,13 +136,12 @@ describe("createWebPaywall lifecycle", () => {
 });
 
 describe("createWebPaywall states", () => {
-  it("switches plan, preview state and theme on #wp-root", async () => {
+  it("switches plan and preview state on #wp-root", async () => {
     const events: string[] = [];
     const payloads: Record<string, unknown>[] = [];
     const { shadow } = createHost();
     const paywall = create(shadow, {
-      template: "apphud_branded",
-      wallet: "apple_pay",
+      mock: { wallet: "apple_pay" },
       onEvent: (event, payload) => {
         events.push(event);
         payloads.push(payload);
@@ -127,19 +152,20 @@ describe("createWebPaywall states", () => {
 
     expect(planNodes(root)).toHaveLength(2);
     expect(planNodes(root)[0].classList.contains("is-selected")).toBe(true);
-    expect(paywall.state.walletAvailable).toBe(true);
-    expect(
-      root.querySelector("[data-checkout] .aph-mock")?.classList,
-    ).toContain("has-wallet");
-    expect(events).toEqual(["wallet", "template", "shown"]);
+    expect(paywall.mock.walletAvailable).toBe(true);
+    expect(events).toEqual(["shown"]);
+    expect(paywall.state).toEqual({
+      locale: "en",
+      plan: 0,
+      status: "idle",
+      error: null,
+    });
 
     planNodes(root)[1].click();
     expect(paywall.state.plan).toBe(1);
     expect(planNodes(root)[1].getAttribute("aria-checked")).toBe("true");
     expect(planNodes(root)[0].classList.contains("is-selected")).toBe(false);
-    expect(root.querySelector("#wp-cta-label")?.textContent).toBe(
-      "Subscribe for $9.99",
-    );
+    expect(textOf(root, "#wp-cta-label")).toBe("Subscribe for $9.99");
     expect(payloads[events.indexOf("plan_selected")]).toEqual({
       index: 1,
       bundle_id: "",
@@ -147,23 +173,58 @@ describe("createWebPaywall states", () => {
 
     paywall.preview("error");
     expect(root.classList.contains("has-error")).toBe(true);
-    expect(root.querySelector("#wp-error-text")?.textContent).toBe(
+    expect(textOf(root, "#wp-error-text")).toBe(
       "Your card was declined. Try another card.",
     );
 
     paywall.preview("success");
     expect(root.classList.contains("is-success")).toBe(true);
     expect(root.classList.contains("has-error")).toBe(false);
-    expect(root.querySelector(".aph-success__title")?.textContent).toBe(
-      "Welcome to Premium!",
-    );
-
-    expect(root.dataset.theme).toBe("dark");
-    paywall.setTheme("light");
-    expect(root.dataset.theme).toBe("light");
-    expect(root.style.getPropertyValue("--wp-background")).toBe("#F4F7FB");
+    expect(textOf(root, ".aph-success__title")).toBe("Welcome to Premium!");
 
     paywall.destroy();
+  });
+
+  it("writes colors as tokens and is light or dark by the background", async () => {
+    const { shadow } = createHost();
+    const paywall = create(shadow);
+    await paywall.ready;
+    const root = rootOf(shadow);
+
+    expect(root.style.getPropertyValue("--wp-background")).toBe("#05080F");
+    expect(root.style.getPropertyValue("--wp-text-secondary")).not.toBe("");
+    expect(root.style.getPropertyValue("--wp-radius")).toBe("18px");
+    expect(root.dataset.theme).toBe("dark");
+
+    paywall.updateData((draft) => {
+      draft.colors = { background: "#F4F7FB", on_accent: "#000" };
+    });
+    expect(root.dataset.theme).toBe("light");
+    expect(root.style.getPropertyValue("--wp-on-accent")).toBe("#000");
+    // a key the data dropped leaves no token behind
+    expect(root.style.getPropertyValue("--wp-text-secondary")).toBe("");
+
+    // no color in data: the template's own CSS value decides
+    paywall.updateData((draft) => {
+      delete draft.colors;
+    });
+    expect(root.style.getPropertyValue("--wp-background")).toBe("");
+    paywall.destroy();
+
+    // a light-DOM container: jsdom cascades no shadow-root stylesheets
+    const light = document.createElement("div");
+    document.body.append(light);
+    const page = createWebPaywall(light, {
+      html: fixture("apphud_branded").html,
+      css: ".wp { --wp-background: #ffffff; }",
+      data: {},
+      checkout: createMockCheckout().checkout,
+    });
+    await page.ready;
+    expect(light.querySelector<HTMLElement>("#wp-root")?.dataset.theme).toBe(
+      "light",
+    );
+    page.destroy();
   });
 
   it("runs the mock card checkout: incomplete, processing, declined", async () => {
@@ -172,8 +233,7 @@ describe("createWebPaywall states", () => {
     const payloads: Record<string, unknown>[] = [];
     const { shadow } = createHost();
     const paywall = create(shadow, {
-      template: "apphud_branded",
-      wallet: "none",
+      mock: { wallet: "none" },
       onEvent: (event, payload) => {
         events.push(event);
         payloads.push(payload);
@@ -181,9 +241,9 @@ describe("createWebPaywall states", () => {
     });
     await paywall.ready;
     const root = rootOf(shadow);
-    expect(root.querySelector(".aph-mock")?.classList).not.toContain(
-      "has-wallet",
-    );
+    expect(
+      root.querySelector<HTMLElement>(".aph-mock__wallet")?.hidden,
+    ).toBe(true);
 
     submit(root);
     expect(paywall.state.error).toBe("incomplete");
@@ -196,6 +256,7 @@ describe("createWebPaywall states", () => {
     const [number, expiry, cvc] = Array.from(
       root.querySelectorAll<HTMLInputElement>(".aph-mock input"),
     );
+    expect(number.placeholder).toBe("Card number");
     typeInto(number, "4000000000000002");
     typeInto(expiry, "1230");
     typeInto(cvc, "123");
@@ -206,9 +267,7 @@ describe("createWebPaywall states", () => {
     submit(root);
     expect(paywall.state.status).toBe("processing");
     expect(root.classList.contains("is-processing")).toBe(true);
-    expect(root.querySelector("#wp-cta-label")?.textContent).toBe(
-      "Processing…",
-    );
+    expect(textOf(root, "#wp-cta-label")).toBe("Processing…");
     expect(events).toContain("checkout_initiated");
 
     await vi.advanceTimersByTimeAsync(1500);
@@ -226,7 +285,6 @@ describe("createWebPaywall states", () => {
     submit(root);
     await vi.advanceTimersByTimeAsync(1500);
     expect(paywall.state.status).toBe("success");
-    expect(events).not.toContain("purchased");
 
     paywall.destroy();
   });
@@ -260,8 +318,7 @@ describe("createWebPaywall states", () => {
     const payloads: Record<string, unknown>[] = [];
     const { shadow } = createHost();
     const paywall = create(shadow, {
-      template: "apphud_branded",
-      wallet: "apple_pay",
+      mock: { wallet: "apple_pay" },
       onEvent: (event, payload) => {
         if (event === "checkout_initiated") payloads.push(payload);
       },
@@ -282,42 +339,38 @@ describe("createWebPaywall states", () => {
     marker.__xss = false;
     const { shadow } = createHost();
     const paywall = create(shadow, {
-      template: "evil",
-      wallet: "none",
-      templates: [
-        {
-          name: "evil",
-          title: "Evil",
-          css: ".wp{}",
-          schema: [],
-          data: { features: [{}] },
-          html: `
-            <p id="kept">Safe copy</p>
-            <img id="live" src="x" alt="" onerror="window.__xss = true">
-            <script>window.__xss = true</script>
-            <iframe src="javascript:window.__xss = true"></iframe>
-            <object data="javascript:window.__xss = true"></object>
-            <embed src="javascript:window.__xss = true">
-            <a id="js-link" href="javascript:window.__xss = true">go</a>
-            <a id="ok-link" href="https://example.com/terms">terms</a>
-            <div data-list="features">
-              <template>
-                <div>
-                  <img src="x" alt="" onerror="window.__xss = true">
-                  <script>window.__xss = true</script>
-                  <a href="javascript:window.__xss = true">x</a>
-                </div>
-              </template>
-            </div>
-          `,
-        },
-      ],
+      template: {
+        name: "evil",
+        title: "Evil",
+        css: ".wp{}",
+        schema: [],
+        data: { features: [{}] },
+        html: `
+          <p id="kept">Safe copy</p>
+          <img id="live" src="x" alt="" onerror="window.__xss = true">
+          <script>window.__xss = true</script>
+          <iframe src="javascript:window.__xss = true"></iframe>
+          <object data="javascript:window.__xss = true"></object>
+          <embed src="javascript:window.__xss = true">
+          <a id="js-link" href="javascript:window.__xss = true">go</a>
+          <a id="ok-link" href="https://example.com/terms">terms</a>
+          <div data-list="features">
+            <template>
+              <div>
+                <img src="x" alt="" onerror="window.__xss = true">
+                <script>window.__xss = true</script>
+                <a href="javascript:window.__xss = true">x</a>
+              </div>
+            </template>
+          </div>
+        `,
+      },
     });
     await paywall.ready;
     const root = rootOf(shadow);
 
     expect(marker.__xss).toBe(false);
-    expect(root.querySelector("#kept")?.textContent).toBe("Safe copy");
+    expect(textOf(root, "#kept")).toBe("Safe copy");
     expect(root.querySelector("script")).toBeNull();
     expect(root.querySelector("iframe")).toBeNull();
     expect(root.querySelector("object")).toBeNull();
@@ -346,27 +399,116 @@ describe("createWebPaywall states", () => {
     paywall.destroy();
     delete marker.__xss;
   });
+});
 
-  it("keeps edits per template in the saved drafts", async () => {
-    const saved = {};
+describe("createWebPaywall images and texts", () => {
+  const template: WebPaywallTemplate = {
+    name: "content",
+    title: "Content",
+    schema: [],
+    css: "",
+    html: `
+      <img class="icon" data-bind-src="header.app_icon" alt="">
+      <i class="glyph" data-bind-icon="trust.icon"></i>
+      <ul data-list="features">
+        <template><li><img data-item-src="icon" alt=""><span data-item-bind="title"></span></li></template>
+      </ul>
+      <a class="terms" data-bind="legal.terms_title"></a>
+      <p class="legal" data-bind="legal.text"></p>
+      <h1 class="title" data-bind="header.title"></h1>
+      <div data-checkout></div>
+      <div id="wp-error"><span id="wp-error-text"></span></div>
+      <button type="button" id="wp-cta"><span id="wp-cta-label" data-bind="payment.cta"></span></button>
+    `,
+    data: {
+      header: {
+        app_icon: "https://cdn.example.com/icon.png",
+        title: { en: "Hello", de: "Hallo" },
+      },
+      trust: { icon: "@lock" },
+      features: [
+        { icon: "@check", title: "One" },
+        { icon: "", title: "Two" },
+        { icon: "data:image/png;base64,AAAA", title: "Three" },
+      ],
+      legal: { text: { en: "", ru: "" } },
+      errors: { generic: { en: "" } },
+    },
+  };
+
+  const imageShown = (node: Element | null | undefined) => {
+    const img = node as HTMLImageElement;
+    return !img.hidden && img.style.display !== "none" && img.hasAttribute("src");
+  };
+
+  it("shows image URLs, hides empty ones and never resolves @ names", async () => {
     const { shadow } = createHost();
-    const paywall = create(shadow, { template: "baby_cry", saved });
+    const paywall = create(shadow, { template });
     await paywall.ready;
+    const root = rootOf(shadow);
+
+    expect(root.querySelector(".icon")?.getAttribute("src")).toBe(
+      "https://cdn.example.com/icon.png",
+    );
+    expect(imageShown(root.querySelector(".icon"))).toBe(true);
+    const images = Array.from(root.querySelectorAll("li img"));
+    expect(images.map(imageShown)).toEqual([false, false, true]);
+    // data-bind-icon is not a binding any more
+    expect(
+      root.querySelector<HTMLElement>(".glyph")?.style.getPropertyValue(
+        "--wp-icon",
+      ),
+    ).toBe("");
 
     paywall.updateData((draft) => {
-      draft.title = { text: { en: "Edited title" } };
+      (draft.header as JsonObject).app_icon = "";
     });
-    await paywall.mount("packages_app");
-    await paywall.mount("baby_cry");
-    expect(rootOf(shadow).querySelector(".wp__title")?.textContent).toBe(
-      "Edited title",
-    );
+    expect(imageShown(root.querySelector(".icon"))).toBe(false);
+    paywall.updateData((draft) => {
+      (draft.header as JsonObject).app_icon = "https://cdn.example.com/2.png";
+    });
+    expect(imageShown(root.querySelector(".icon"))).toBe(true);
+  });
 
-    paywall.resetData();
-    expect(rootOf(shadow).querySelector(".wp__title")?.textContent).toBe(
-      "Select your payment method",
+  it("takes system texts for paths the data lacks, and keeps empty ones empty", async () => {
+    const { shadow } = createHost();
+    const paywall = create(shadow, { template, locale: "ru" });
+    await paywall.ready;
+    const root = rootOf(shadow);
+
+    expect(textOf(root, ".terms")).toBe("Условия использования");
+    expect(textOf(root, ".legal")).toBe("");
+    paywall.preview("error");
+    expect(textOf(root, "#wp-error-text")).toBe(
+      "Карта отклонена. Попробуйте другую карту.",
     );
-    paywall.destroy();
+    paywall.updateData((draft) => {
+      draft.errors = { declined: { ru: "" } };
+    });
+    paywall.preview("error");
+    // an empty error text falls back to the system one
+    expect(textOf(root, "#wp-error-text")).toBe(
+      "Карта отклонена. Попробуйте другую карту.",
+    );
+  });
+
+  it("falls back to the app's default language, then English", async () => {
+    const { shadow } = createHost();
+    const paywall = create(shadow, {
+      template,
+      locale: "fr",
+      defaultLocale: "de",
+    });
+    await paywall.ready;
+    const root = rootOf(shadow);
+    expect(textOf(root, ".title")).toBe("Hallo");
+
+    paywall.setLocale("es");
+    expect(textOf(root, ".title")).toBe("Hallo");
+    paywall.updateData((draft) => {
+      (draft.header as JsonObject).title = { en: "Hello", it: "Ciao" };
+    });
+    expect(textOf(root, ".title")).toBe("Hello");
   });
 });
 
@@ -403,7 +545,6 @@ describe("createWebPaywall checkout", () => {
     const events: [string, Record<string, unknown>][] = [];
     const { shadow } = createHost();
     const paywall = create(shadow, {
-      template: "apphud_branded",
       checkout,
       returnUrl: "apphudtestapp://ddd.aphd.cc/_apphud/return?status=success",
       onEvent: (event, payload) => events.push([event, payload]),
@@ -436,9 +577,7 @@ describe("createWebPaywall checkout", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(paywall.state.status).toBe("idle");
-    expect(root.querySelector("#wp-error-text")?.textContent).toBe(
-      "Declined by bank",
-    );
+    expect(textOf(root, "#wp-error-text")).toBe("Declined by bank");
     expect(events.find(([name]) => name === "payment_error")?.[1]).toEqual({
       provider: "stripe",
       code: "card_declined",
@@ -470,7 +609,7 @@ describe("createWebPaywall checkout", () => {
   it("hides the template's pay button when the checkout asks", async () => {
     const checkout = fakeCheckout();
     const { shadow } = createHost();
-    const paywall = create(shadow, { template: "apphud_branded", checkout });
+    const paywall = create(shadow, { checkout });
     await paywall.ready;
     const cta = rootOf(shadow).querySelector<HTMLElement>("#wp-cta");
 
@@ -482,13 +621,13 @@ describe("createWebPaywall checkout", () => {
 
     checkout.ctx().fail({ error: "incomplete" });
     expect(paywall.state.error).toBe("incomplete");
-    expect(rootOf(shadow).querySelector("#wp-error-text")?.textContent).toBe(
+    expect(textOf(rootOf(shadow), "#wp-error-text")).toBe(
       "Заполните данные карты полностью.",
     );
     paywall.destroy();
   });
 
-  it("shows the success page without a return link and with default texts", async () => {
+  it("shows the success page without a return link and with system texts", async () => {
     const { shadow } = createHost();
     const paywall = create(shadow, {
       template: "baby_cry",
@@ -496,16 +635,14 @@ describe("createWebPaywall checkout", () => {
       returnUrl: null,
     });
     await paywall.ready;
-    // the fixture has its own success_page: drop it to get the defaults
+    // the fixture has its own success_page: drop it to get the system texts
     paywall.updateData((draft) => {
       delete draft.success_page;
     });
     paywall.preview("success");
     const root = rootOf(shadow);
 
-    expect(root.querySelector(".aph-success__title")?.textContent).toBe(
-      "Оплата прошла",
-    );
+    expect(textOf(root, ".aph-success__title")).toBe("Оплата прошла");
     expect(
       root.querySelector<HTMLElement>(".aph-success__button")?.hidden,
     ).toBe(true);
@@ -519,21 +656,16 @@ describe("createWebPaywall checkout", () => {
         css: ".aph-success { background: red; }",
       };
     });
-    expect(root.querySelector(".aph-success__title")?.textContent).toBe(
-      "Готово",
-    );
-    expect(shadow.querySelector("style[data-wp-success]")?.textContent).toBe(
-      ".aph-success { background: red; }",
-    );
+    expect(textOf(root, ".aph-success__title")).toBe("Готово");
+    // success_page.css is not read any more
+    expect(shadow.querySelectorAll("style")).toHaveLength(3);
+    expect(shadow.textContent).not.toContain("background: red");
     paywall.destroy();
   });
 
   it("drops a return URL with a script scheme", async () => {
     const { shadow } = createHost();
-    const paywall = create(shadow, {
-      template: "apphud_branded",
-      returnUrl: "javascript://%0Aalert(1)",
-    });
+    const paywall = create(shadow, { returnUrl: "javascript://%0Aalert(1)" });
     await paywall.ready;
     const root = rootOf(shadow);
     expect(
@@ -546,6 +678,140 @@ describe("createWebPaywall checkout", () => {
       false,
     );
     paywall.destroy();
+  });
+});
+
+describe("mock checkout layouts", () => {
+  const withLayout = (layout?: PaymentLayout) => {
+    const tpl = fixture("apphud_branded");
+    const data = JSON.parse(JSON.stringify(tpl.data)) as JsonObject;
+    if (layout) (data.payment as JsonObject).layout = layout;
+    else delete (data.payment as JsonObject).layout;
+    return { ...tpl, data };
+  };
+
+  // what the buyer sees in the slot and of the pay button
+  const visible = (root: HTMLElement) => {
+    const shown = (selector: string) => {
+      const node = root.querySelector<HTMLElement>(selector);
+      return !!node && !node.hidden && !node.closest("[hidden]");
+    };
+    return [
+      shown(".aph-mock__wallet") && "wallet",
+      root.querySelector(".aph-mock__express.is-pending") && "placeholder",
+      shown(".aph-mock__or") && "or",
+      shown(".aph-mock__link") && "link",
+      shown(".aph-mock__fields") && "card",
+      root.querySelector<HTMLElement>("#wp-cta")?.style.display !== "none" &&
+        "cta",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
+
+  const mountWith = async (
+    layout: PaymentLayout | undefined,
+    wallet: "apple_pay" | "none",
+    simulatePayments = true,
+  ) => {
+    const { shadow } = createHost();
+    const paywall = create(shadow, {
+      template: withLayout(layout),
+      mock: { wallet, simulatePayments },
+    });
+    await paywall.ready;
+    return { paywall, root: rootOf(shadow) };
+  };
+
+  it.each([
+    [undefined, "wallet or card cta"],
+    ["wallet_card_inline", "wallet or card cta"],
+    ["wallet", "wallet"],
+    ["wallet_card_link", "wallet link"],
+    ["wallet_card_on_tap", "wallet cta"],
+  ] as const)("lays out %s on a device with a wallet", async (layout, parts) => {
+    const { root } = await mountWith(layout, "apple_pay");
+    expect(visible(root)).toBe(parts);
+  });
+
+  it.each(["wallet_card_inline", "wallet", "wallet_card_link", "wallet_card_on_tap"] as const)(
+    "gives %s the card and the pay button without a wallet",
+    async (layout) => {
+      const { root } = await mountWith(layout, "none");
+      expect(visible(root)).toBe("card cta");
+    },
+  );
+
+  it("opens the card with the link", async () => {
+    const { root } = await mountWith("wallet_card_link", "apple_pay");
+    root.querySelector<HTMLButtonElement>(".aph-mock__link")?.click();
+    expect(visible(root)).toBe("wallet or card cta");
+  });
+
+  it("opens the card on the first press, then validates on the next", async () => {
+    const { paywall, root } = await mountWith("wallet_card_on_tap", "apple_pay");
+    submit(root);
+    expect(visible(root)).toBe("wallet or card cta");
+    expect(paywall.state.error).toBeNull();
+    submit(root);
+    expect(paywall.state.error).toBe("incomplete");
+  });
+
+  it("opens the card in the page's preview, where nothing pays", async () => {
+    const { paywall, root } = await mountWith(
+      "wallet_card_on_tap",
+      "apple_pay",
+      false,
+    );
+    submit(root);
+    expect(visible(root)).toBe("wallet or card cta");
+    submit(root);
+    expect(paywall.state.error).toBeNull();
+    expect(paywall.state.status).toBe("idle");
+  });
+
+  it("follows layout edits and the preview device", async () => {
+    const onWallet = vi.fn();
+    const { shadow } = createHost();
+    const paywall = create(shadow, {
+      template: withLayout("wallet_card_on_tap"),
+      mock: { wallet: "apple_pay", onWallet },
+    });
+    await paywall.ready;
+    const root = rootOf(shadow);
+    submit(root);
+    expect(visible(root)).toBe("wallet or card cta");
+
+    // another layout starts closed
+    paywall.updateData((draft) => {
+      (draft.payment as JsonObject).layout = "wallet";
+    });
+    expect(visible(root)).toBe("wallet");
+
+    await paywall.mock.setWallet("none");
+    expect(paywall.mock.walletAvailable).toBe(false);
+    expect(visible(root)).toBe("card cta");
+    await paywall.mock.setWallet("apple_pay");
+    expect(visible(root)).toBe("wallet");
+    expect(onWallet.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
+  it("asks this browser in auto mode", async () => {
+    const { root } = await mountWith("wallet", "none");
+    expect(visible(root)).toBe("card cta");
+
+    (window as Window & { ApplePaySession?: unknown }).ApplePaySession = {
+      canMakePayments: () => true,
+    };
+    try {
+      const { shadow } = createHost();
+      const paywall = create(shadow, { template: withLayout("wallet") });
+      await paywall.ready;
+      expect(visible(rootOf(shadow))).toBe("wallet");
+    } finally {
+      delete (window as Window & { ApplePaySession?: unknown })
+        .ApplePaySession;
+    }
   });
 });
 
@@ -564,10 +830,7 @@ describe("createWebPaywall lists", () => {
       </div>
     `,
     data: {
-      features: [
-        { text: "One", icon_mode: "check" },
-        { text: "Two" },
-      ],
+      features: [{ text: "One" }, { text: "Two" }],
       plans: [{ title: "Year" }, { title: "Month" }],
     },
   };
@@ -577,7 +840,7 @@ describe("createWebPaywall lists", () => {
 
   it("binds the items already drawn in place on an edit", async () => {
     const { shadow } = createHost();
-    const paywall = create(shadow, { templates: [template] });
+    const paywall = create(shadow, { template });
     await paywall.ready;
     const root = rootOf(shadow);
     const cards = planNodes(root);
@@ -585,21 +848,19 @@ describe("createWebPaywall lists", () => {
 
     paywall.updateData((draft) => {
       (draft.plans as JsonObject[])[0].title = "Annual";
-      (draft.features as JsonObject[])[0].icon_mode = null;
-      (draft.features as JsonObject[])[1].icon_mode = "cross";
+      (draft.features as JsonObject[])[1].text = "Second";
     });
 
     // the same nodes: no entry animation replayed on every keystroke
     expect(planNodes(root)).toEqual(cards);
     expect(featureNodes(root)).toEqual(features);
     expect(cards.map((node) => node.textContent)).toEqual(["Annual", "Month"]);
-    expect(features[0].dataset.iconMode).toBeUndefined();
-    expect(features[1].dataset.iconMode).toBe("cross");
+    expect(features.map((node) => node.textContent)).toEqual(["One", "Second"]);
   });
 
   it("clones only the items added and removes the ones gone", async () => {
     const { shadow } = createHost();
-    const paywall = create(shadow, { templates: [template] });
+    const paywall = create(shadow, { template });
     await paywall.ready;
     const root = rootOf(shadow);
     const [year, month] = planNodes(root);
@@ -628,8 +889,8 @@ describe("createWebPaywall lists", () => {
   });
 });
 
-describe("createWebPaywall server texts", () => {
-  const template = {
+describe("createWebPaywall rendered texts", () => {
+  const template: WebPaywallTemplate = {
     name: "texts",
     title: "Texts",
     schema: [],
@@ -667,13 +928,10 @@ describe("createWebPaywall server texts", () => {
     unmount: vi.fn(),
   });
 
-  const textOf = (root: HTMLElement, selector: string) =>
-    root.querySelector(selector)?.textContent;
-
-  it("shows the server's texts over data, in every kind of binding", async () => {
+  it("shows the texts over data, in every kind of binding", async () => {
     const { shadow } = createHost();
     const checkout = checkoutStub();
-    const paywall = create(shadow, { templates: [template], checkout });
+    const paywall = create(shadow, { template, checkout });
     await paywall.ready;
     const root = rootOf(shadow);
     checkout.setPlan.mockClear();
@@ -707,13 +965,20 @@ describe("createWebPaywall server texts", () => {
     expect(textOf(root, ".plan-price")).toBe("");
     expect(textOf(root, "#wp-cta-label")).toBe("Buy two");
 
+    // the texts are replaced, not merged: Liquid nobody rendered shows empty
+    paywall.setTexts({ $note: "server note" });
+    expect(textOf(root, ".title")).toBe("");
+    expect(textOf(root, ".note")).toBe("server note");
     paywall.setTexts(null);
-    expect(textOf(root, ".title")).toBe("Now {{ product.formatted_price }}");
+    expect(textOf(root, ".note")).toBe("Plain");
+    // a success title with Liquid and no text takes the system one
+    paywall.preview("success");
+    expect(textOf(root, ".aph-success__title")).toBe("Payment successful");
   });
 
-  it("redraws texts in the nodes already there, and only when they change", async () => {
+  it("redraws texts in the nodes already there", async () => {
     const { shadow } = createHost();
-    const paywall = create(shadow, { templates: [template] });
+    const paywall = create(shadow, { template });
     await paywall.ready;
     const root = rootOf(shadow);
     const card = planNodes(root)[1];
@@ -725,17 +990,12 @@ describe("createWebPaywall server texts", () => {
     expect(planNodes(root)[1]).toBe(card);
     expect(shadow.activeElement).toBe(card);
     expect(card.textContent).toBe("$20");
-
-    // the same map again redraws nothing
-    root.querySelector(".note")!.textContent = "touched";
-    paywall.setTexts({ "$plans.1.price": "$20" });
-    expect(textOf(root, ".note")).toBe("touched");
   });
 
   it("lets the checkout redraw its texts after the call, not inside it", async () => {
     const { shadow } = createHost();
     const checkout = checkoutStub();
-    const paywall = create(shadow, { templates: [template], checkout });
+    const paywall = create(shadow, { template, checkout });
     await paywall.ready;
     checkout.refresh.mockClear();
 
@@ -745,108 +1005,16 @@ describe("createWebPaywall server texts", () => {
     expect(checkout.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("drops the texts of fields the builder edits until the next answer", async () => {
+  it("shows given texts from the first render", async () => {
     const { shadow } = createHost();
-    const paywall = create(shadow, { templates: [template] });
-    await paywall.ready;
-    const root = rootOf(shadow);
-    // both plans carry the same Liquid; only their bundles differ
-    paywall.updateData((draft) => {
-      (draft.plans as JsonObject[])[1].price = "{{ product.price }}";
-    });
-    paywall.setTexts({
-      "$title.text": "Now $10/yr",
-      $note: "server note",
-      "$plans.0.price": "$10/yr",
-      "$plans.1.price": "$2/mo",
-    });
-
-    // the yearly plan goes: the monthly one moves up with its own data
-    paywall.updateData((draft) => {
-      (draft.plans as unknown[]).shift();
-    });
-    expect(planNodes(root).map((node) => node.textContent)).toEqual([
-      "{{ product.price }}",
-    ]);
-    // untouched fields keep the server's texts
-    expect(textOf(root, ".title")).toBe("Now $10/yr");
-
-    paywall.setData({ ...paywall.data, title: { text: { en: "Hello" } } });
-    expect(textOf(root, ".title")).toBe("Hello");
-    expect(textOf(root, ".note")).toBe("server note");
-  });
-
-  it("keeps a plan's texts when another field of the plan changes", async () => {
-    const { shadow } = createHost();
-    const paywall = create(shadow, { templates: [template] });
-    await paywall.ready;
-    const root = rootOf(shadow);
-    paywall.setTexts({ "$plans.0.price": "$10" });
-
-    // a static field of the same plan: the price stays rendered
-    paywall.updateData((draft) => {
-      (draft.plans as JsonObject[])[0].cta = "Get it";
-    });
-    expect(planNodes(root)[0].textContent).toBe("$10");
-    expect(textOf(root, "#wp-cta-label")).toBe("Get it");
-
-    // another bundle: the price is the old bundle's, so it goes
-    paywall.updateData((draft) => {
-      (draft.plans as JsonObject[])[0].product = { bundle_id: "b3" };
-    });
-    expect(planNodes(root)[0].textContent).toBe("{{ product.price }}");
-  });
-
-  it("drops the texts with the data they were rendered from", async () => {
-    const { shadow } = createHost();
-    const other = { ...template, name: "other" };
-    const paywall = create(shadow, { templates: [template, other] });
-    await paywall.ready;
-    const root = rootOf(shadow);
-
-    paywall.setTexts({ $note: "server" });
-    await paywall.mount("other");
-    expect(textOf(root, ".note")).toBe("Plain");
-
-    paywall.setTexts({ $note: "server" });
-    paywall.resetData();
-    expect(textOf(root, ".note")).toBe("Plain");
-
-    paywall.setTexts({ $note: "server" });
-    await paywall.mount("other", { ...other.data });
-    expect(textOf(root, ".note")).toBe("Plain");
-  });
-
-  it("shows texts of another language only once the paywall switches to it", async () => {
-    const { shadow } = createHost();
-    const paywall = create(shadow, { templates: [template], locale: "en" });
-    await paywall.ready;
-    const root = rootOf(shadow);
-
-    paywall.setTexts({ "$title.text": "Сейчас 10 $" }, "ru");
-    expect(textOf(root, ".title")).toBe("Now {{ product.formatted_price }}");
-
-    paywall.setLocale("ru");
-    expect(textOf(root, ".title")).toBe("Сейчас 10 $");
-  });
-
-  it("keeps an unresolved macro in the builder and erases it on the page", async () => {
-    const builder = createHost();
-    const preview = create(builder.shadow, { templates: [template] });
-    await preview.ready;
-    expect(textOf(rootOf(builder.shadow), ".plan-price")).toBe(
-      "{{ product.price }}",
-    );
-
-    const page = createHost();
-    const hosted = create(page.shadow, {
-      templates: [template],
+    const paywall = create(shadow, {
+      template,
       hosted: true,
       texts: { "$title.text": "Now $10" },
     });
-    await hosted.ready;
-    expect(textOf(rootOf(page.shadow), ".plan-price")).toBe("");
-    // texts given up front show from the first render
-    expect(textOf(rootOf(page.shadow), ".title")).toBe("Now $10");
+    await paywall.ready;
+    const root = rootOf(shadow);
+    expect(textOf(root, ".title")).toBe("Now $10");
+    expect(textOf(root, ".plan-price")).toBe("");
   });
 });

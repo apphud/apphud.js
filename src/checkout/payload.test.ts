@@ -28,6 +28,7 @@ const full = {
     android: "apphudtestapp://ddd.aphd.cc/_apphud/return",
   },
   success_url: null,
+  default_locale: "de",
   some_future_field: { ignored: true },
 };
 
@@ -57,6 +58,7 @@ describe("parsePayload", () => {
       },
       successUrl: null,
       locale: null,
+      defaultLocale: "de",
       renderedTexts: null,
       debug: null,
     });

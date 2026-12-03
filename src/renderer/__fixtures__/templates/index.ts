@@ -1,8 +1,4 @@
-import type {
-  WebPaywallData,
-  WebPaywallSchemaItem,
-  WebPaywallTemplate,
-} from "../../types";
+import type { WebPaywallData, WebPaywallSchemaItem } from "../../types";
 
 import { css as apphudBrandedCss } from "./apphud-branded/css";
 import apphudBrandedData from "./apphud-branded/data.json";
@@ -17,8 +13,19 @@ import packagesAppData from "./packages-app/data.json";
 import { html as packagesAppHtml } from "./packages-app/html";
 import packagesAppSchema from "./packages-app/schema.json";
 
-// Each template = its own html + css + schema + default data (V5 `html`/`css`/
-// `schema`/`data`, flat `{slug: {field: value}}`); the runtime is shared.
+// Copies of the frontend's built templates (its `templates/build.ts` output):
+// html + css + schema + default data (V5 `html`/`css`/`schema`/`data`, flat
+// `{slug: {field: value}}`); the runtime is shared. `_system/data.json` is the
+// frontend's system fragment.
+export interface WebPaywallTemplate {
+  name: string;
+  title: string;
+  html: string;
+  css: string;
+  schema: WebPaywallSchemaItem[];
+  data: WebPaywallData;
+}
+
 export const WEB_PAYWALL_TEMPLATES: WebPaywallTemplate[] = [
   {
     name: "apphud_branded",

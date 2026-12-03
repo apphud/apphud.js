@@ -137,36 +137,34 @@
     "slug": "payment",
     "fields": [
       {
-        "id": "apple_pay_type",
+        "id": "layout",
         "type": "select",
-        "label": "Apple pay type",
-        "default": "plain",
+        "label": "Payment layout",
+        "default": "wallet_card_inline",
         "options": [
           {
-            "name": "Subscribe with",
-            "value": "subscribe"
+            "name": "All in one",
+            "value": "wallet_card_inline"
           },
           {
-            "name": "Buy with",
-            "value": "buy"
+            "name": "Wallet only",
+            "value": "wallet"
           },
           {
-            "name": "Continue with",
-            "value": "continue"
+            "name": "Wallet + card link",
+            "value": "wallet_card_link"
           },
           {
-            "name": "Check out with",
-            "value": "check-out"
-          },
-          {
-            "name": "Set up",
-            "value": "set-up"
-          },
-          {
-            "name": "Apple Pay only",
-            "value": "plain"
+            "name": "Wallet + card on tap",
+            "value": "wallet_card_on_tap"
           }
         ]
+      },
+      {
+        "id": "card_link",
+        "type": "text",
+        "label": "Card link",
+        "default": "Pay with card"
       },
       {
         "id": "divider",
@@ -179,24 +177,6 @@
         "type": "text",
         "label": "Card button",
         "default": "Pay Now"
-      },
-      {
-        "id": "number_placeholder",
-        "type": "text",
-        "label": "Number placeholder",
-        "default": "Card number"
-      },
-      {
-        "id": "expiry_placeholder",
-        "type": "text",
-        "label": "Expiry placeholder",
-        "default": "MM / YY"
-      },
-      {
-        "id": "cvc_placeholder",
-        "type": "text",
-        "label": "CVC placeholder",
-        "default": "CVC"
       },
       {
         "id": "processing",
@@ -411,22 +391,6 @@
     "slug": "theme",
     "fields": [
       {
-        "id": "mode",
-        "type": "select",
-        "label": "Mode",
-        "default": "light",
-        "options": [
-          {
-            "name": "Dark",
-            "value": "dark"
-          },
-          {
-            "name": "Light",
-            "value": "light"
-          }
-        ]
-      },
-      {
         "id": "font",
         "type": "font",
         "label": "Font",
@@ -447,8 +411,8 @@
     ]
   },
   {
-    "name": "Light theme colors",
-    "slug": "theme_light",
+    "name": "Colors",
+    "slug": "colors",
     "fields": [
       {
         "id": "background",
@@ -567,126 +531,6 @@
     ]
   },
   {
-    "name": "Dark theme colors",
-    "slug": "theme_dark",
-    "fields": [
-      {
-        "id": "background",
-        "type": "color",
-        "label": "Background",
-        "default": "#0C0A14"
-      },
-      {
-        "id": "surface",
-        "type": "color",
-        "label": "Surface",
-        "default": "#16131F"
-      },
-      {
-        "id": "hero",
-        "type": "color",
-        "label": "Hero",
-        "default": "#221B36"
-      },
-      {
-        "id": "border",
-        "type": "color",
-        "label": "Border",
-        "default": "#2B2638"
-      },
-      {
-        "id": "radio",
-        "type": "color",
-        "label": "Radio",
-        "default": "#5D5870"
-      },
-      {
-        "id": "text",
-        "type": "color",
-        "label": "Text",
-        "default": "#F5F3FA"
-      },
-      {
-        "id": "text_secondary",
-        "type": "color",
-        "label": "Text secondary",
-        "default": "#A29DB3"
-      },
-      {
-        "id": "text_tertiary",
-        "type": "color",
-        "label": "Text tertiary",
-        "default": "#6E6982"
-      },
-      {
-        "id": "accent",
-        "type": "color",
-        "label": "Accent",
-        "default": "#9D74FF"
-      },
-      {
-        "id": "accent_soft",
-        "type": "color",
-        "label": "Accent soft",
-        "default": "rgba(157, 116, 255, 0.14)"
-      },
-      {
-        "id": "accent_ring",
-        "type": "color",
-        "label": "Accent ring",
-        "default": "rgba(157, 116, 255, 0.22)"
-      },
-      {
-        "id": "price_new",
-        "type": "color",
-        "label": "Price new",
-        "default": "#FF5A64"
-      },
-      {
-        "id": "button",
-        "type": "color",
-        "label": "Button",
-        "default": "#F5F3FA"
-      },
-      {
-        "id": "on_button",
-        "type": "color",
-        "label": "On button",
-        "default": "#16131F"
-      },
-      {
-        "id": "danger",
-        "type": "color",
-        "label": "Danger",
-        "default": "#FF5C75"
-      },
-      {
-        "id": "danger_soft",
-        "type": "color",
-        "label": "Danger soft",
-        "default": "rgba(255, 92, 117, 0.12)"
-      },
-      {
-        "id": "success",
-        "type": "color",
-        "label": "Success",
-        "default": "#32D583"
-      },
-      {
-        "id": "field",
-        "type": "color",
-        "label": "Field",
-        "default": "#16131F"
-      },
-      {
-        "id": "field_border",
-        "type": "color",
-        "label": "Field border",
-        "default": "#3A3448"
-      }
-    ]
-  },
-  {
     "name": "Success page",
     "slug": "success_page",
     "fields": [
@@ -713,12 +557,6 @@
         "type": "textarea",
         "label": "Text without a return link",
         "default": "Go back to the app to start using your subscription."
-      },
-      {
-        "id": "css",
-        "type": "code",
-        "label": "Custom CSS",
-        "default": ""
       }
     ]
   }

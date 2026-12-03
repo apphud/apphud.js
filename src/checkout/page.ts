@@ -1,4 +1,5 @@
 import { createWebPaywall } from "../renderer/create-web-paywall";
+import { createMockCheckout } from "../renderer/mock-checkout";
 import type { WebPaywall } from "../renderer/types";
 import { createApiClient } from "./api";
 import { showSandboxBanner } from "./banner";
@@ -44,7 +45,8 @@ const pageStyle = (doc: Document) => {
 /**
  * Renders the hosted web paywall from its page payload into `el` (a shadow root
  * keeps the template's CSS and the page apart). Without a customer it is a
- * preview: a mock payment form whose buttons do nothing, and no events.
+ * preview: the mock payment form, laid out for this browser, whose buttons
+ * start nothing, and no events.
  */
 export function mount(el: HTMLElement, raw: unknown): MountedPage {
   const doc = el.ownerDocument;
@@ -79,7 +81,8 @@ export function mount(el: HTMLElement, raw: unknown): MountedPage {
           paywall?.setTexts(textsFor(payload, kind));
         },
       })
-    : undefined;
+    : // a preview: no payment starts
+      createMockCheckout({ simulatePayments: false }).checkout;
 
   const style = pageStyle(doc);
   doc.querySelector("[data-apphud-sandbox]")?.remove();
@@ -88,17 +91,9 @@ export function mount(el: HTMLElement, raw: unknown): MountedPage {
 
   const shadow = el.shadowRoot ?? el.attachShadow({ mode: "open" });
   paywall = createWebPaywall(shadow, {
-    templates: [
-      {
-        name: "paywall",
-        title: "",
-        html: payload.screen.html,
-        css: payload.screen.css,
-        schema: [],
-        data: payload.screen.data,
-      },
-    ],
-    template: "paywall",
+    html: payload.screen.html,
+    css: payload.screen.css,
+    data: payload.screen.data,
     // the server's language when it rendered the texts, so both agree
     locale: language(
       payload.locale,
@@ -110,11 +105,9 @@ export function mount(el: HTMLElement, raw: unknown): MountedPage {
         current.setTexts(textsFor(payload, planKind(product?.bundle_id)));
       }
     },
-    defaultLocale: "en",
+    defaultLocale: payload.defaultLocale ?? "en",
     hosted: true,
     checkout,
-    // a preview: the renderer's mock form, and no payment starts
-    simulatePayments: false,
     returnUrl,
     onEvent: (event, properties) => {
       if (event === "shown") events.track("paywall_shown");

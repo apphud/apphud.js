@@ -24,8 +24,7 @@ const screen = {
   data: {
     title: { en: "Go premium", ru: "Премиум" },
     plans: [{ product: { bundle_id: "b1" }, title: "Yearly", cta: "Buy" }],
-    theme: { mode: "dark" },
-    theme_dark: { background: "#05080F" },
+    colors: { background: "#05080F" },
   },
 };
 

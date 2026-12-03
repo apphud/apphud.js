@@ -4,6 +4,7 @@ import type { PayResult } from "../renderer/types";
 import type { ApiClient, ApiResponse } from "./api";
 import { createPageCheckout } from "./checkout";
 import { parsePayload } from "./payload";
+import { WALLET_TIMEOUT } from "./stripe";
 
 const html = `
   <div data-list="plans">
@@ -88,6 +89,7 @@ const fakeStripe = () => {
       session: { id: "cs_1" },
     })),
     updateEmail: vi.fn(async (): Promise<unknown> => ({ type: "success" })),
+    getSession: vi.fn((): unknown => ({ recurring: { interval: "year" } })),
   };
   const sdk = {
     loadActions: vi.fn(async () => ({ type: "success", actions })),
@@ -112,6 +114,7 @@ const setup = (
   answers: ApiResponse[],
   payload = pagePayload(),
   defaultPlan?: number,
+  layout?: string,
 ) => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -122,20 +125,15 @@ const setup = (
   const complete = vi.fn(async (): Promise<PayResult> => ({ ok: true }));
   const events: [string, Record<string, unknown>][] = [];
   const paywall = createWebPaywall(shadow, {
-    templates: [
-      {
-        name: "t",
-        title: "",
-        html,
-        css: "",
-        schema: [],
-        data:
-          defaultPlan == null
-            ? data
-            : { ...data, plans_settings: { default_plan: defaultPlan } },
-      },
-    ],
-    template: "t",
+    html,
+    css: "",
+    data: {
+      ...data,
+      ...(defaultPlan != null && {
+        plans_settings: { default_plan: defaultPlan },
+      }),
+      ...(layout && { payment: { ...data.payment, layout } }),
+    },
     checkout: createPageCheckout({
       payload,
       api: { post } as ApiClient,
@@ -170,8 +168,27 @@ const setup = (
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   document.body.innerHTML = "";
 });
+
+// What the buyer sees of the Stripe slot and the template's pay button.
+const parts = (page: ReturnType<typeof setup>) => {
+  const box = page.frame().querySelector(".aph-stripe") as HTMLElement;
+  const part = (name: string) =>
+    box.querySelector<HTMLElement>(`.aph-stripe__${name}`) as HTMLElement;
+  const express = part("express").classList;
+  return [
+    !express.contains("is-off") && !express.contains("is-pending") && "wallet",
+    express.contains("is-pending") && "placeholder",
+    !part("or").hidden && "or",
+    !part("link").hidden && "link",
+    !part("pay").hidden && "card",
+    page.cta().style.display !== "none" && "cta",
+  ]
+    .filter(Boolean)
+    .join(" ");
+};
 
 describe("Stripe on the hosted page", () => {
   it("opens the plan's session, checks the card, confirms and syncs", async () => {
@@ -197,10 +214,18 @@ describe("Stripe on the hosted page", () => {
       expect.objectContaining({ clientSecret: "cs_1_secret" }),
     );
     expect(page.sdk.createExpressCheckoutElement).toHaveBeenCalledWith({
-      paymentMethods: expect.objectContaining({
+      paymentMethods: {
         link: "never",
         paypal: "never",
-      }),
+        amazonPay: "never",
+        klarna: "never",
+      },
+      // a recurring session on a dark page, no --wp-cta-height
+      buttonType: { applePay: "subscribe", googlePay: "subscribe" },
+      buttonTheme: { applePay: "white", googlePay: "white" },
+      buttonHeight: 48,
+      layout: { maxColumns: 1, maxRows: 1, overflow: "never" },
+      paymentMethodOrder: ["apple_pay", "google_pay"],
     });
     expect(page.sdk.createPaymentElement).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -286,13 +311,14 @@ describe("Stripe on the hosted page", () => {
     const page = setup([]);
     await page.paywall.ready;
     await flush();
-    const stripeBox = page.frame().querySelector(".aph-stripe");
-    expect(stripeBox?.classList.contains("has-wallet")).toBe(false);
+    expect(parts(page)).toBe("card cta");
     page.handlers.express.ready({
       availablePaymentMethods: { applePay: true, googlePay: false },
     });
-    expect(stripeBox?.classList.contains("has-wallet")).toBe(true);
-    expect(stripeBox?.querySelector(".aph-stripe__or")?.textContent).toBe("or");
+    expect(parts(page)).toBe("wallet or card cta");
+    expect(page.frame().querySelector(".aph-stripe__or")?.textContent).toBe(
+      "or",
+    );
 
     const event = { expressPaymentType: "apple_pay", paymentFailed: vi.fn() };
     page.handlers.express.confirm(event);
@@ -472,6 +498,153 @@ describe("Stripe on the hosted page", () => {
     expect(page.paywall.state.error).toBeNull();
     expect(page.sdk.createPaymentElement).toHaveBeenCalledTimes(1);
     expect(page.actions.confirm).not.toHaveBeenCalled();
+    page.paywall.destroy();
+  });
+});
+
+describe("Stripe payment layouts", () => {
+  const withWallet = { availablePaymentMethods: { applePay: true } };
+  const noWallet = { availablePaymentMethods: undefined };
+
+  it("puts the wallet where the pay button was: wallet", async () => {
+    const page = setup([], pagePayload(), undefined, "wallet");
+    await page.paywall.ready;
+    await flush();
+    // not known yet: the wallet's place is kept, nothing else shows
+    expect(parts(page)).toBe("placeholder");
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet");
+
+    const event = { expressPaymentType: "apple_pay", paymentFailed: vi.fn() };
+    page.handlers.express.confirm(event);
+    await flush();
+    expect(page.paywall.state.status).toBe("success");
+    page.paywall.destroy();
+  });
+
+  it.each(["wallet", "wallet_card_link", "wallet_card_on_tap"])(
+    "gives %s the card and the pay button without a wallet",
+    async (layout) => {
+      const page = setup([], pagePayload(), undefined, layout);
+      await page.paywall.ready;
+      await flush();
+      page.handlers.express.ready(noWallet);
+      expect(parts(page)).toBe("card cta");
+      page.paywall.destroy();
+    },
+  );
+
+  it("counts an element that fails to load as no wallet", async () => {
+    const page = setup([], pagePayload(), undefined, "wallet");
+    await page.paywall.ready;
+    await flush();
+    page.handlers.express.loaderror({ error: {} });
+    expect(parts(page)).toBe("card cta");
+    page.paywall.destroy();
+  });
+
+  it("falls back to the card when the wallet never answers, and keeps it", async () => {
+    vi.useFakeTimers();
+    const page = setup([], pagePayload(), undefined, "wallet");
+    await page.paywall.ready;
+    await flush();
+    expect(parts(page)).toBe("placeholder");
+    await vi.advanceTimersByTimeAsync(WALLET_TIMEOUT);
+    expect(parts(page)).toBe("card cta");
+    // the wallet answers late: it joins the card the buyer may be filling
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet or card cta");
+    page.paywall.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps the layout over a plan switch", async () => {
+    const page = setup([], pagePayload(), undefined, "wallet");
+    await page.paywall.ready;
+    await flush();
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet");
+
+    page.root().querySelectorAll<HTMLElement>(".plan")[1].click();
+    // the next plan's button is mounting: its place stays, no pay button
+    expect(parts(page)).toBe("placeholder");
+    await flush();
+    expect(page.sdk.createExpressCheckoutElement).toHaveBeenCalledTimes(2);
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet");
+    page.paywall.destroy();
+  });
+
+  it("opens the card on the first press: wallet_card_on_tap", async () => {
+    const page = setup([], pagePayload(), undefined, "wallet_card_on_tap");
+    await page.paywall.ready;
+    await flush();
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet cta");
+
+    page.cta().click();
+    expect(parts(page)).toBe("wallet or card cta");
+    expect(page.card()?.focus).toHaveBeenCalled();
+    expect(page.paywall.state.error).toBeNull();
+    expect(page.events.map(([name]) => name)).not.toContain(
+      "checkout_initiated",
+    );
+
+    page.handlers.card.change({ complete: true });
+    page.cta().click();
+    await flush();
+    expect(page.actions.confirm).toHaveBeenCalledTimes(1);
+    expect(page.paywall.state.status).toBe("success");
+    page.paywall.destroy();
+  });
+
+  it("opens the card from the link: wallet_card_link", async () => {
+    const page = setup([], pagePayload(), undefined, "wallet_card_link");
+    await page.paywall.ready;
+    await flush();
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet link");
+    const link = page
+      .frame()
+      .querySelector<HTMLButtonElement>(".aph-stripe__link");
+    expect(link?.textContent).toBe("Pay with card");
+
+    link?.click();
+    expect(parts(page)).toBe("wallet or card cta");
+    // the card stays open on another plan
+    page.root().querySelectorAll<HTMLElement>(".plan")[1].click();
+    await flush();
+    page.handlers.express.ready(withWallet);
+    expect(parts(page)).toBe("wallet or card cta");
+    page.paywall.destroy();
+  });
+
+  it("brings the pay button back when the session is refused", async () => {
+    const page = setup(
+      [{ status: 422, body: { errors: [{ title: "No Stripe product" }] } }],
+      pagePayload(),
+      undefined,
+      "wallet",
+    );
+    await page.paywall.ready;
+    await flush();
+    expect(page.paywall.state.error).toBe("generic");
+    expect(parts(page)).toBe("placeholder cta");
+    page.paywall.destroy();
+  });
+
+  it("says Buy on a one-time price and matches a light page", async () => {
+    const page = setup([], pagePayload(), undefined, "wallet");
+    page.root().dataset.theme = "light";
+    page.actions.getSession.mockReturnValue({ recurring: null });
+    await page.paywall.ready;
+    await flush();
+    expect(page.sdk.createExpressCheckoutElement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        buttonType: { applePay: "buy", googlePay: "buy" },
+        buttonTheme: { applePay: "black", googlePay: "black" },
+      }),
+    );
     page.paywall.destroy();
   });
 });
