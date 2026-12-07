@@ -41,7 +41,7 @@ import {
     CustomerSetup,
     Subscription,
 } from '../types'
-import { isUnprocessableEntityError } from "./api/httpError";
+import { configurationErrorMessage, isConfigurationError, isUnprocessableEntityError } from "./api/httpError";
 
 import UserAgent from 'ua-parser-js'
 import FormBuilder from "./paymentForms/formBuilder";
@@ -1693,6 +1693,12 @@ export default class ApphudSDK implements Apphud {
             log('Subscription created', subscription);
             return subscription;
         } catch (error) {
+            // the request's own configuration (metadata, trial offer): another Stripe account would refuse it too
+            if (isConfigurationError(error)) {
+                logError('Subscription rejected (422):', configurationErrorMessage(error));
+                throw error;
+            }
+
             if (isUnprocessableEntityError(error)) {
                 logError('Subscription rejected (422), forgetting customer and switching provider:', error.message);
                 this.switchToFallbackProvider(provider);
