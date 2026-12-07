@@ -878,13 +878,22 @@ class StripeForm implements PaymentForm {
 
         // Get price from bundle if not using static price
         if (!options?.applePayConfig?.staticPrice && this.productBundle.properties) {
-            // Get the selected price macro from options, or use "new-price" as default. With a trial offer
-            // "full-price", the regular price: "new-price" is what the offer charges today, "old-price" a struck price
-            const priceMacro = options?.applePayConfig?.priceMacro || (trialOfferId ? "full-price" : "new-price");
+            // The regular price: the developer's macro, else the first price macro the bundle has.
+            // "full-price" is always the regular price; "new-price" is the regular price without an introductory
+            // offer and what the offer charges with one ("old-price", a struck price, is never used).
+            const freeTrial = !trialOfferId && (this.subscriptionOptions?.trialDays ?? 0) > 0;
+            const priceMacros = options?.applePayConfig?.priceMacro
+                ? [options.applePayConfig.priceMacro]
+                : trialOfferId
+                    ? ["full-price"]
+                    : freeTrial
+                        ? ["full-price", "new-price"]
+                        : ["new-price", "full-price"];
+            const properties = this.productBundle.properties;
+            const priceMacro = priceMacros.find(macro => getValueByPath(properties, macro));
+            const priceString = priceMacro ? getValueByPath(properties, priceMacro) : null;
             
-            const priceString = getValueByPath(this.productBundle.properties, priceMacro);
-            
-            if (priceString) {
+            if (priceMacro && priceString) {
                 // Extract numeric value from price string
                 const numericValue = parseFloat(priceString.replace(/[^0-9.]/g, ''));
                 if (!isNaN(numericValue)) {
@@ -899,9 +908,9 @@ class StripeForm implements PaymentForm {
                 currency = extractCurrencyFromPrice(priceString, 'usd');
                 hasRegularPrice = true;
             } else if (trialOfferId) {
-                log(`No price found for macro ${priceMacro}: Apple Pay shows the trial offer's price only`);
+                log(`No price found for macro ${priceMacros.join(", ")}: Apple Pay shows the trial offer's price only`);
             } else {
-                logError(`No price found for macro ${priceMacro} in bundle properties`, true);
+                logError(`No price found for macro ${priceMacros.join(", ")} in bundle properties`, true);
                 return false;
             }
         }

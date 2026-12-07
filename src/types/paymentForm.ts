@@ -53,6 +53,11 @@ export interface PaymentProviderFormOptions {
     buttonStateSetter?: (state: "loading" | "ready" | "processing" | "error") => void
     applePay?: boolean;
     applePayConfig?: {
+        /**
+         * The bundle macro with the regular price for the Apple Pay sheet. Defaults to the first one the bundle has:
+         * "new-price", then "full-price"; with a free trial "full-price", then "new-price"; with a Stripe trial offer
+         * "full-price" ("new-price" is what the offer charges today).
+         */
         priceMacro?: string;
         productMacro?: string;
         productLabel?: string;
