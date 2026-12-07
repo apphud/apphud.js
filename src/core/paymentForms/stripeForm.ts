@@ -7,7 +7,7 @@ import {
     PaymentProviderKey
 } from "../config/constants"
 import {CustomerSetup, PaymentForm, PaymentProviderFormOptions, Subscription, User, StripeSubscriptionOptions, ProductBundle, PaymentProvider} from "../../types"
-import { HttpError, INVALID_METADATA_CODE, invalidMetadataMessage, isInvalidMetadataError, isUnprocessableEntityError } from "../api/httpError"
+import { HttpError, INVALID_TRIAL_OFFER_CODE, configurationErrorCode, configurationErrorMessage, isConfigurationError, isUnprocessableEntityError } from "../api/httpError"
 import {
     loadStripe,
     Stripe,
@@ -32,7 +32,7 @@ import {
 // Stripe.js loaded with the Apphud platform key and no apiVersion takes the platform account's default API
 // version. Pinned, so a change of that default does not move every payment form with it.
 const STRIPE_API_VERSION = "2019-11-05"
-// Shown to the buyer when the server rejects stripeMetadata; the reason goes to the console.
+// Shown to the buyer when the server rejects stripeMetadata or the trial offer; the reason goes to the console.
 const INVALID_METADATA_BUYER_MESSAGE = "Payment could not be processed. Please contact support."
 
 const ELEMENT_IDS = {
@@ -482,9 +482,9 @@ class StripeForm implements PaymentForm {
         try {
             await this.createCustomer(options);
         } catch (error) {
-            if (isInvalidMetadataError(error)) {
+            if (isConfigurationError(error)) {
                 if (this.isActive) {
-                    this.stopCheckoutOnInvalidMetadata(error, "customer");
+                    this.stopCheckoutOnConfigurationError(error, "customer");
                     // Bind the submit handler anyway: it ignores clicks once checkout is
                     // stopped, and without it the <form> would submit natively.
                     if (!options.applePay) {
@@ -560,8 +560,7 @@ class StripeForm implements PaymentForm {
             user_id: this.user.id,
             customer_id: customerId,
             payment_method_id: paymentMethodId,
-            ...(this.subscriptionOptions?.trialDays && { trial_period_days: this.subscriptionOptions.trialDays }),
-            ...(this.subscriptionOptions?.couponId && { discount_id: this.subscriptionOptions.couponId }),
+            ...this.introOfferParams(),
             metadata: buildStripeMetadata(this.formOptions.stripeMetadata?.subscription, amplitudeId),
         };
 
@@ -583,6 +582,20 @@ class StripeForm implements PaymentForm {
             throw new Error('Failed to create subscription due to network error');
         }
     }    
+
+    /**
+     * A trial offer carries its own prices: Stripe takes neither trial days nor a coupon next to it
+     */
+    private introOfferParams(): { trial_offer_id?: string, trial_period_days?: number, discount_id?: string } {
+        const options = this.subscriptionOptions;
+        if (options?.trialOfferId) {
+            return { trial_offer_id: options.trialOfferId };
+        }
+        return {
+            ...(options?.trialDays && { trial_period_days: options.trialDays }),
+            ...(options?.couponId && { discount_id: options.couponId }),
+        };
+    }
 
     private syncStripeClientSecretToBundle(): void {
         if (!this.productBundle || !this.customer?.client_secret) {
@@ -741,8 +754,8 @@ class StripeForm implements PaymentForm {
 
             return "recovered";
         } catch (error) {
-            if (isInvalidMetadataError(error)) {
-                this.stopCheckoutOnInvalidMetadata(error, "customer");
+            if (isConfigurationError(error)) {
+                this.stopCheckoutOnConfigurationError(error, "customer");
                 return "stopped";
             }
             logError("Failed to recover from unprocessable subscription:", error, true);
@@ -751,15 +764,20 @@ class StripeForm implements PaymentForm {
     }
 
     /**
-     * The backend rejected stripeMetadata (422 invalid_metadata). Another Stripe
-     * account would reject it too, so stop checkout instead of switching accounts:
-     * give the reason to the integrator and a neutral message to the buyer.
+     * The backend rejected stripeMetadata (422 invalid_metadata) or the trial offer
+     * (422 invalid_trial_offer). Another Stripe account would reject it too, so stop
+     * checkout instead of switching accounts: give the reason to the integrator and a
+     * neutral message to the buyer.
      */
-    private stopCheckoutOnInvalidMetadata(error: HttpError, request: "customer" | "subscription"): void {
-        const message = invalidMetadataMessage(error);
+    private stopCheckoutOnConfigurationError(error: HttpError, request: "customer" | "subscription"): void {
+        const message = configurationErrorMessage(error);
+        const code = configurationErrorCode(error);
+        const source = code === INVALID_TRIAL_OFFER_CODE
+            ? "introductory_offer.stripe_trial_offer_id"
+            : `stripeMetadata.${request}`;
 
-        console.error(`[Apphud] stripeMetadata.${request} was rejected by the server: ${message}`);
-        logError(`Invalid Stripe metadata (${request}):`, message, true);
+        console.error(`[Apphud] ${source} was rejected by the server: ${message}`);
+        logError(`Invalid ${source}:`, message, true);
 
         this.displayError(INVALID_METADATA_BUYER_MESSAGE);
         // After the message: displayError and the button reset do nothing from now on.
@@ -773,7 +791,7 @@ class StripeForm implements PaymentForm {
 
         this.formBuilder.emit("payment_failure", {
             paymentProvider: "stripe",
-            event: { error, code: INVALID_METADATA_CODE, message }
+            event: { error, code, message }
         });
     }
     
@@ -784,6 +802,10 @@ class StripeForm implements PaymentForm {
      */
     private initializeApplePay(options?: PaymentProviderFormOptions): void {
         if (!this.setupApplePayPaymentRequest(options)) {
+            // No price for the sheet: Apple Pay is unavailable, so Hide If Unavailable / onApplePayUnavailable
+            // can show card checkout. A tap on a button still on the page explains it.
+            this.bindApplePayButton(options ?? {})
+            this.applyApplePayAvailability(false)
             return
         }
 
@@ -811,6 +833,19 @@ class StripeForm implements PaymentForm {
             })
     }
 
+    /**
+     * The trial offer's price from the bundle's "new-price" macro, in minor units
+     */
+    private trialOfferPriceFromBundle(): number | undefined {
+        const properties = this.productBundle?.properties;
+        const priceString = properties ? getValueByPath(properties, "new-price") : null;
+        if (!priceString) {
+            return undefined;
+        }
+        const numericValue = parseFloat(priceString.replace(/[^0-9.]/g, ''));
+        return isNaN(numericValue) ? undefined : Math.round(numericValue * 100);
+    }
+
     private setupApplePayPaymentRequest(options?: PaymentProviderFormOptions): boolean {
         if (!this.stripe) {
             logError('Failed to initialize Apple Pay: Stripe not initialized', true);
@@ -827,6 +862,8 @@ class StripeForm implements PaymentForm {
         let currency = 'usd';
         let productName = 'Subscription';
         let originalAmount = 0;
+        // With a trial offer the regular price is only the "after the offer" line: the sheet can go without it
+        let hasRegularPrice = !!options?.applePayConfig?.staticPrice;
         
         // Check if static price is provided in options
         if (options?.applePayConfig?.staticPrice) {
@@ -836,14 +873,27 @@ class StripeForm implements PaymentForm {
             amount = staticPrice.amount || 0;
         }
         
+        // A trial offer charges its own price today, then the price it moves to
+        const trialOfferId = this.subscriptionOptions?.trialOfferId;
+
         // Get price from bundle if not using static price
         if (!options?.applePayConfig?.staticPrice && this.productBundle.properties) {
-            // Get the selected price macro from options, or use "new-price" as default
-            const priceMacro = options?.applePayConfig?.priceMacro || "new-price";
+            // The regular price: the developer's macro, else the first price macro the bundle has.
+            // "full-price" is always the regular price; "new-price" is the regular price without an introductory
+            // offer and what the offer charges with one ("old-price", a struck price, is never used).
+            const freeTrial = !trialOfferId && (this.subscriptionOptions?.trialDays ?? 0) > 0;
+            const priceMacros = options?.applePayConfig?.priceMacro
+                ? [options.applePayConfig.priceMacro]
+                : trialOfferId
+                    ? ["full-price"]
+                    : freeTrial
+                        ? ["full-price", "new-price"]
+                        : ["new-price", "full-price"];
+            const properties = this.productBundle.properties;
+            const priceMacro = priceMacros.find(macro => getValueByPath(properties, macro));
+            const priceString = priceMacro ? getValueByPath(properties, priceMacro) : null;
             
-            const priceString = getValueByPath(this.productBundle.properties, priceMacro);
-            
-            if (priceString) {
+            if (priceMacro && priceString) {
                 // Extract numeric value from price string
                 const numericValue = parseFloat(priceString.replace(/[^0-9.]/g, ''));
                 if (!isNaN(numericValue)) {
@@ -856,8 +906,11 @@ class StripeForm implements PaymentForm {
                 
                 // Extract currency from price string
                 currency = extractCurrencyFromPrice(priceString, 'usd');
+                hasRegularPrice = true;
+            } else if (trialOfferId) {
+                log(`No price found for macro ${priceMacros.join(", ")}: Apple Pay shows the trial offer's price only`);
             } else {
-                logError(`No price found for macro ${priceMacro} in bundle properties`, true);
+                logError(`No price found for macro ${priceMacros.join(", ")} in bundle properties`, true);
                 return false;
             }
         }
@@ -879,17 +932,43 @@ class StripeForm implements PaymentForm {
             productName = this.productBundle.name;
         }
         
+        // The trial offer's own price, due today: the developer's, else the "new-price" macro
+        let trialOfferAmount: number | undefined;
+        if (trialOfferId) {
+            trialOfferAmount = options?.applePayConfig?.trialOfferPrice?.amount ?? this.trialOfferPriceFromBundle();
+            if (trialOfferAmount === undefined) {
+                logError('Failed to initialize Apple Pay: no trial offer price (applePayConfig.trialOfferPrice or the "new-price" macro)', true);
+                return false;
+            }
+            if (!hasRegularPrice) {
+                // Without the regular price the currency comes from the offer's price
+                const offerPriceString = this.productBundle.properties
+                    ? getValueByPath(this.productBundle.properties, "new-price")
+                    : null;
+                if (!offerPriceString) {
+                    logError('Failed to initialize Apple Pay: no currency for the trial offer price (the "full-price" or "new-price" macro, or applePayConfig.staticPrice)', true);
+                    return false;
+                }
+                currency = extractCurrencyFromPrice(offerPriceString, 'usd');
+            }
+        }
+
         // Define payment request for Apple Pay
-        const hasFreeTrial = (this.subscriptionOptions?.trialDays ?? 0) > 0;
-        const totalAmount = hasFreeTrial ? 0 : amount;
-        const totalLabel = hasFreeTrial ? "Due today" : productName;
+        const hasFreeTrial = !trialOfferId && (this.subscriptionOptions?.trialDays ?? 0) > 0;
+        const hasTrialOffer = trialOfferAmount !== undefined;
+        const totalAmount = hasFreeTrial ? 0 : (hasTrialOffer ? trialOfferAmount as number : amount);
+        const totalLabel = hasFreeTrial || hasTrialOffer ? "Due today" : productName;
+        let displayItems: { label: string, amount: number }[] | undefined;
+        if (hasFreeTrial) {
+            displayItems = [{ label: `${productName} (after trial)`, amount: originalAmount }];
+        } else if (hasTrialOffer && hasRegularPrice) {
+            displayItems = [{ label: `${productName} (after the introductory offer)`, amount: originalAmount }];
+        }
 
         this.paymentRequest = this.stripe.paymentRequest({
             country: 'US',
             currency: currency,
-            displayItems: hasFreeTrial
-                ? [{ label: `${productName} (after trial)`, amount: originalAmount }]
-                : undefined,
+            displayItems,
             total: {
                 label: totalLabel,
                 amount: totalAmount,
@@ -987,8 +1066,8 @@ class StripeForm implements PaymentForm {
             } catch (error) {
                 event.complete('fail');
 
-                if (isInvalidMetadataError(error)) {
-                    this.stopCheckoutOnInvalidMetadata(error, "subscription");
+                if (isConfigurationError(error)) {
+                    this.stopCheckoutOnConfigurationError(error, "subscription");
                     return;
                 }
 
@@ -1242,9 +1321,9 @@ class StripeForm implements PaymentForm {
                     paymentMethodId
                 );
             } catch (error) {
-                if (isInvalidMetadataError(error)) {
+                if (isConfigurationError(error)) {
                     clearSubmitTimeout()
-                    this.stopCheckoutOnInvalidMetadata(error, "subscription")
+                    this.stopCheckoutOnConfigurationError(error, "subscription")
                     return
                 }
 

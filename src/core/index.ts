@@ -41,7 +41,7 @@ import {
     CustomerSetup,
     Subscription,
 } from '../types'
-import { isUnprocessableEntityError } from "./api/httpError";
+import { configurationErrorMessage, isConfigurationError, isUnprocessableEntityError } from "./api/httpError";
 
 import UserAgent from 'ua-parser-js'
 import FormBuilder from "./paymentForms/formBuilder";
@@ -1632,10 +1632,11 @@ export default class ApphudSDK implements Apphud {
         params?:{
             trial_period_days?: number;
             discount_id?: string;
+            trial_offer_id?: string;
         }
     ): Promise<Subscription | void> {
 
-        const {trial_period_days, discount_id} = params|| {};
+        const {trial_period_days, discount_id, trial_offer_id} = params|| {};
 
 
         /* Check if  all dependecies are available */
@@ -1666,8 +1667,13 @@ export default class ApphudSDK implements Apphud {
             product_id: priceId,
             paywall_id: this.currentPaywall()?.id,
             placement_id: this.currentPlacement()?.id,
-            ...(trial_period_days && { trial_period_days }),
-            ...(discount_id && { discount_id:discount_id }),
+            // a trial offer carries its own prices: Stripe takes neither trial days nor a coupon next to it
+            ...(trial_offer_id
+                ? { trial_offer_id }
+                : {
+                    ...(trial_period_days && { trial_period_days }),
+                    ...(discount_id && { discount_id:discount_id }),
+                }),
             // User
             user_id: user.id,
             customer_id: customerId,
@@ -1687,6 +1693,12 @@ export default class ApphudSDK implements Apphud {
             log('Subscription created', subscription);
             return subscription;
         } catch (error) {
+            // the request's own configuration (metadata, trial offer): another Stripe account would refuse it too
+            if (isConfigurationError(error)) {
+                logError('Subscription rejected (422):', configurationErrorMessage(error));
+                throw error;
+            }
+
             if (isUnprocessableEntityError(error)) {
                 logError('Subscription rejected (422), forgetting customer and switching provider:', error.message);
                 this.switchToFallbackProvider(provider);

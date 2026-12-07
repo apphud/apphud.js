@@ -53,11 +53,26 @@ export interface PaymentProviderFormOptions {
     buttonStateSetter?: (state: "loading" | "ready" | "processing" | "error") => void
     applePay?: boolean;
     applePayConfig?: {
+        /**
+         * The bundle macro with the regular price for the Apple Pay sheet. Defaults to the first one the bundle has:
+         * "new-price", then "full-price"; with a free trial "full-price", then "new-price"; with a Stripe trial offer
+         * "full-price" ("new-price" is what the offer charges today).
+         */
         priceMacro?: string;
         productMacro?: string;
         productLabel?: string;
         staticPrice?: {
             currency: string;
+            amount: number;
+        };
+        /**
+         * With a Stripe trial offer (`introductory_offer.stripe_trial_offer_id`): what the offer charges today, in
+         * minor units like `staticPrice` (99 for $0.99; 0 for a free offer). Defaults to the "new-price" macro of the
+         * product bundle. The sheet shows it as due today and the regular price ("full-price" macro by default, or
+         * `priceMacro` / `staticPrice`) after the offer; without a regular price that line is left out. With no offer
+         * price at all, Apple Pay reports itself unavailable (`apple_pay_status` "unsupported").
+         */
+        trialOfferPrice?: {
             amount: number;
         };
         requestPayerName?: boolean;
@@ -154,6 +169,8 @@ export interface SubscriptionOptions {
 export interface StripeSubscriptionOptions {
     trialDays?: number;
     couponId?: string;
+    /** Stripe trial offer (`to_...`): a paid or free introductory period, sent instead of trial days and coupon */
+    trialOfferId?: string;
 }
 
 export interface PaddleSubscriptionOptions {
@@ -169,5 +186,6 @@ export interface UpsellSubscriptionOptions {
 export interface IntroductoryOffer {
     stripe_free_trial_days?: string;
     stripe_coupon_id?: string;
+    stripe_trial_offer_id?: string;
     paddle_discount_id?: string;
 }

@@ -19,6 +19,7 @@ export interface SubscriptionParams {
     payment_method_id?: string
     trial_period_days?: number
     discount_id?: string
+    trial_offer_id?: string
     metadata?: {
         amplitude_id?: string | null
         [key: string]: any
