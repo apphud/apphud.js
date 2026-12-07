@@ -154,6 +154,8 @@ export interface SubscriptionOptions {
 export interface StripeSubscriptionOptions {
     trialDays?: number;
     couponId?: string;
+    /** Stripe trial offer (`to_...`): a paid or free introductory period, sent instead of trial days and coupon */
+    trialOfferId?: string;
 }
 
 export interface PaddleSubscriptionOptions {
@@ -169,5 +171,6 @@ export interface UpsellSubscriptionOptions {
 export interface IntroductoryOffer {
     stripe_free_trial_days?: string;
     stripe_coupon_id?: string;
+    stripe_trial_offer_id?: string;
     paddle_discount_id?: string;
 }

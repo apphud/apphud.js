@@ -7,7 +7,7 @@ import {
     PaymentProviderKey
 } from "../config/constants"
 import {CustomerSetup, PaymentForm, PaymentProviderFormOptions, Subscription, User, StripeSubscriptionOptions, ProductBundle, PaymentProvider} from "../../types"
-import { HttpError, INVALID_METADATA_CODE, invalidMetadataMessage, isInvalidMetadataError, isUnprocessableEntityError } from "../api/httpError"
+import { HttpError, INVALID_TRIAL_OFFER_CODE, configurationErrorCode, configurationErrorMessage, isConfigurationError, isUnprocessableEntityError } from "../api/httpError"
 import {
     loadStripe,
     Stripe,
@@ -32,7 +32,7 @@ import {
 // Stripe.js loaded with the Apphud platform key and no apiVersion takes the platform account's default API
 // version. Pinned, so a change of that default does not move every payment form with it.
 const STRIPE_API_VERSION = "2019-11-05"
-// Shown to the buyer when the server rejects stripeMetadata; the reason goes to the console.
+// Shown to the buyer when the server rejects stripeMetadata or the trial offer; the reason goes to the console.
 const INVALID_METADATA_BUYER_MESSAGE = "Payment could not be processed. Please contact support."
 
 const ELEMENT_IDS = {
@@ -482,9 +482,9 @@ class StripeForm implements PaymentForm {
         try {
             await this.createCustomer(options);
         } catch (error) {
-            if (isInvalidMetadataError(error)) {
+            if (isConfigurationError(error)) {
                 if (this.isActive) {
-                    this.stopCheckoutOnInvalidMetadata(error, "customer");
+                    this.stopCheckoutOnConfigurationError(error, "customer");
                     // Bind the submit handler anyway: it ignores clicks once checkout is
                     // stopped, and without it the <form> would submit natively.
                     if (!options.applePay) {
@@ -560,8 +560,7 @@ class StripeForm implements PaymentForm {
             user_id: this.user.id,
             customer_id: customerId,
             payment_method_id: paymentMethodId,
-            ...(this.subscriptionOptions?.trialDays && { trial_period_days: this.subscriptionOptions.trialDays }),
-            ...(this.subscriptionOptions?.couponId && { discount_id: this.subscriptionOptions.couponId }),
+            ...this.introOfferParams(),
             metadata: buildStripeMetadata(this.formOptions.stripeMetadata?.subscription, amplitudeId),
         };
 
@@ -583,6 +582,20 @@ class StripeForm implements PaymentForm {
             throw new Error('Failed to create subscription due to network error');
         }
     }    
+
+    /**
+     * A trial offer carries its own prices: Stripe takes neither trial days nor a coupon next to it
+     */
+    private introOfferParams(): { trial_offer_id?: string, trial_period_days?: number, discount_id?: string } {
+        const options = this.subscriptionOptions;
+        if (options?.trialOfferId) {
+            return { trial_offer_id: options.trialOfferId };
+        }
+        return {
+            ...(options?.trialDays && { trial_period_days: options.trialDays }),
+            ...(options?.couponId && { discount_id: options.couponId }),
+        };
+    }
 
     private syncStripeClientSecretToBundle(): void {
         if (!this.productBundle || !this.customer?.client_secret) {
@@ -741,8 +754,8 @@ class StripeForm implements PaymentForm {
 
             return "recovered";
         } catch (error) {
-            if (isInvalidMetadataError(error)) {
-                this.stopCheckoutOnInvalidMetadata(error, "customer");
+            if (isConfigurationError(error)) {
+                this.stopCheckoutOnConfigurationError(error, "customer");
                 return "stopped";
             }
             logError("Failed to recover from unprocessable subscription:", error, true);
@@ -751,15 +764,20 @@ class StripeForm implements PaymentForm {
     }
 
     /**
-     * The backend rejected stripeMetadata (422 invalid_metadata). Another Stripe
-     * account would reject it too, so stop checkout instead of switching accounts:
-     * give the reason to the integrator and a neutral message to the buyer.
+     * The backend rejected stripeMetadata (422 invalid_metadata) or the trial offer
+     * (422 invalid_trial_offer). Another Stripe account would reject it too, so stop
+     * checkout instead of switching accounts: give the reason to the integrator and a
+     * neutral message to the buyer.
      */
-    private stopCheckoutOnInvalidMetadata(error: HttpError, request: "customer" | "subscription"): void {
-        const message = invalidMetadataMessage(error);
+    private stopCheckoutOnConfigurationError(error: HttpError, request: "customer" | "subscription"): void {
+        const message = configurationErrorMessage(error);
+        const code = configurationErrorCode(error);
+        const source = code === INVALID_TRIAL_OFFER_CODE
+            ? "introductory_offer.stripe_trial_offer_id"
+            : `stripeMetadata.${request}`;
 
-        console.error(`[Apphud] stripeMetadata.${request} was rejected by the server: ${message}`);
-        logError(`Invalid Stripe metadata (${request}):`, message, true);
+        console.error(`[Apphud] ${source} was rejected by the server: ${message}`);
+        logError(`Invalid ${source}:`, message, true);
 
         this.displayError(INVALID_METADATA_BUYER_MESSAGE);
         // After the message: displayError and the button reset do nothing from now on.
@@ -773,7 +791,7 @@ class StripeForm implements PaymentForm {
 
         this.formBuilder.emit("payment_failure", {
             paymentProvider: "stripe",
-            event: { error, code: INVALID_METADATA_CODE, message }
+            event: { error, code, message }
         });
     }
     
@@ -987,8 +1005,8 @@ class StripeForm implements PaymentForm {
             } catch (error) {
                 event.complete('fail');
 
-                if (isInvalidMetadataError(error)) {
-                    this.stopCheckoutOnInvalidMetadata(error, "subscription");
+                if (isConfigurationError(error)) {
+                    this.stopCheckoutOnConfigurationError(error, "subscription");
                     return;
                 }
 
@@ -1242,9 +1260,9 @@ class StripeForm implements PaymentForm {
                     paymentMethodId
                 );
             } catch (error) {
-                if (isInvalidMetadataError(error)) {
+                if (isConfigurationError(error)) {
                     clearSubmitTimeout()
-                    this.stopCheckoutOnInvalidMetadata(error, "subscription")
+                    this.stopCheckoutOnConfigurationError(error, "subscription")
                     return
                 }
 

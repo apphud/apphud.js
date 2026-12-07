@@ -25,25 +25,34 @@ export const isUnprocessableEntityError = (error: unknown): error is HttpError =
     isHttpError(error) && error.status === 422
 
 export const INVALID_METADATA_CODE = "invalid_metadata"
+export const INVALID_TRIAL_OFFER_CODE = "invalid_trial_offer"
+// the request's own configuration, refused whatever the Stripe account
+const CONFIGURATION_CODES = [INVALID_METADATA_CODE, INVALID_TRIAL_OFFER_CODE]
 
-const findInvalidMetadataError = (error: HttpError) =>
+const findConfigurationError = (error: HttpError) =>
     Array.isArray(error.body?.errors)
-        ? error.body.errors.find(e => e?.code === INVALID_METADATA_CODE)
+        ? error.body.errors.find(e => CONFIGURATION_CODES.indexOf(String(e?.code)) !== -1)
         : undefined
 
 /**
- * The backend rejected the request metadata (422 with code invalid_metadata)
- * before calling Stripe. Another Stripe account would reject it the same way,
+ * The backend rejected the request's own configuration (422 with code invalid_metadata
+ * or invalid_trial_offer). Another Stripe account would reject it the same way,
  * so this must not trigger the fallback account switch.
  */
-export const isInvalidMetadataError = (error: unknown): error is HttpError =>
-    isUnprocessableEntityError(error) && findInvalidMetadataError(error) !== undefined
+export const isConfigurationError = (error: unknown): error is HttpError =>
+    isUnprocessableEntityError(error) && findConfigurationError(error) !== undefined
 
 /**
- * Human-readable reason of an invalid_metadata error, e.g. "metadata: must have at most 40 keys".
+ * The code of a configuration error: invalid_metadata or invalid_trial_offer.
  */
-export const invalidMetadataMessage = (error: HttpError): string => {
-    const backendError = findInvalidMetadataError(error)
+export const configurationErrorCode = (error: HttpError): string =>
+    String(findConfigurationError(error)?.code ?? INVALID_METADATA_CODE)
+
+/**
+ * Human-readable reason of a configuration error, e.g. "metadata: must have at most 40 keys".
+ */
+export const configurationErrorMessage = (error: HttpError): string => {
+    const backendError = findConfigurationError(error)
     if (!backendError?.title) {
         return error.message
     }

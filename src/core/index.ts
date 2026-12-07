@@ -1632,10 +1632,11 @@ export default class ApphudSDK implements Apphud {
         params?:{
             trial_period_days?: number;
             discount_id?: string;
+            trial_offer_id?: string;
         }
     ): Promise<Subscription | void> {
 
-        const {trial_period_days, discount_id} = params|| {};
+        const {trial_period_days, discount_id, trial_offer_id} = params|| {};
 
 
         /* Check if  all dependecies are available */
@@ -1666,8 +1667,13 @@ export default class ApphudSDK implements Apphud {
             product_id: priceId,
             paywall_id: this.currentPaywall()?.id,
             placement_id: this.currentPlacement()?.id,
-            ...(trial_period_days && { trial_period_days }),
-            ...(discount_id && { discount_id:discount_id }),
+            // a trial offer carries its own prices: Stripe takes neither trial days nor a coupon next to it
+            ...(trial_offer_id
+                ? { trial_offer_id }
+                : {
+                    ...(trial_period_days && { trial_period_days }),
+                    ...(discount_id && { discount_id:discount_id }),
+                }),
             // User
             user_id: user.id,
             customer_id: customerId,
