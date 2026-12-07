@@ -829,6 +829,19 @@ class StripeForm implements PaymentForm {
             })
     }
 
+    /**
+     * The trial offer's price from the bundle's "new-price" macro, in minor units
+     */
+    private trialOfferPriceFromBundle(): number | undefined {
+        const properties = this.productBundle?.properties;
+        const priceString = properties ? getValueByPath(properties, "new-price") : null;
+        if (!priceString) {
+            return undefined;
+        }
+        const numericValue = parseFloat(priceString.replace(/[^0-9.]/g, ''));
+        return isNaN(numericValue) ? undefined : Math.round(numericValue * 100);
+    }
+
     private setupApplePayPaymentRequest(options?: PaymentProviderFormOptions): boolean {
         if (!this.stripe) {
             logError('Failed to initialize Apple Pay: Stripe not initialized', true);
@@ -854,10 +867,14 @@ class StripeForm implements PaymentForm {
             amount = staticPrice.amount || 0;
         }
         
+        // A trial offer charges its own price today, then the price it moves to
+        const trialOfferId = this.subscriptionOptions?.trialOfferId;
+
         // Get price from bundle if not using static price
         if (!options?.applePayConfig?.staticPrice && this.productBundle.properties) {
-            // Get the selected price macro from options, or use "new-price" as default
-            const priceMacro = options?.applePayConfig?.priceMacro || "new-price";
+            // Get the selected price macro from options, or use "new-price" as default ("full-price" after a trial
+            // offer: "new-price" is what the offer charges today)
+            const priceMacro = options?.applePayConfig?.priceMacro || (trialOfferId ? "full-price" : "new-price");
             
             const priceString = getValueByPath(this.productBundle.properties, priceMacro);
             
@@ -897,17 +914,32 @@ class StripeForm implements PaymentForm {
             productName = this.productBundle.name;
         }
         
+        // The trial offer's own price, due today: the developer's, else the "new-price" macro
+        let trialOfferAmount: number | undefined;
+        if (trialOfferId) {
+            trialOfferAmount = options?.applePayConfig?.trialOfferPrice?.amount ?? this.trialOfferPriceFromBundle();
+            if (trialOfferAmount === undefined) {
+                logError('Failed to initialize Apple Pay: no trial offer price (applePayConfig.trialOfferPrice or the "new-price" macro)', true);
+                return false;
+            }
+        }
+
         // Define payment request for Apple Pay
-        const hasFreeTrial = (this.subscriptionOptions?.trialDays ?? 0) > 0;
-        const totalAmount = hasFreeTrial ? 0 : amount;
-        const totalLabel = hasFreeTrial ? "Due today" : productName;
+        const hasFreeTrial = !trialOfferId && (this.subscriptionOptions?.trialDays ?? 0) > 0;
+        const hasTrialOffer = trialOfferAmount !== undefined;
+        const totalAmount = hasFreeTrial ? 0 : (hasTrialOffer ? trialOfferAmount as number : amount);
+        const totalLabel = hasFreeTrial || hasTrialOffer ? "Due today" : productName;
+        let displayItems: { label: string, amount: number }[] | undefined;
+        if (hasFreeTrial) {
+            displayItems = [{ label: `${productName} (after trial)`, amount: originalAmount }];
+        } else if (hasTrialOffer) {
+            displayItems = [{ label: `${productName} (after the introductory offer)`, amount: originalAmount }];
+        }
 
         this.paymentRequest = this.stripe.paymentRequest({
             country: 'US',
             currency: currency,
-            displayItems: hasFreeTrial
-                ? [{ label: `${productName} (after trial)`, amount: originalAmount }]
-                : undefined,
+            displayItems,
             total: {
                 label: totalLabel,
                 amount: totalAmount,

@@ -60,6 +60,15 @@ export interface PaymentProviderFormOptions {
             currency: string;
             amount: number;
         };
+        /**
+         * With a Stripe trial offer (`introductory_offer.stripe_trial_offer_id`): what the offer charges today, in
+         * minor units like `staticPrice` (99 for $0.99; 0 for a free offer). Defaults to the "new-price" macro of the
+         * product bundle. The sheet shows it as due today and the regular price ("full-price" macro by default, or
+         * `priceMacro` / `staticPrice`) after the offer.
+         */
+        trialOfferPrice?: {
+            amount: number;
+        };
         requestPayerName?: boolean;
         requestPayerEmail?: boolean;
         requestPayerPhone?: boolean;
