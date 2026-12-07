@@ -802,6 +802,10 @@ class StripeForm implements PaymentForm {
      */
     private initializeApplePay(options?: PaymentProviderFormOptions): void {
         if (!this.setupApplePayPaymentRequest(options)) {
+            // No price for the sheet: Apple Pay is unavailable, so Hide If Unavailable / onApplePayUnavailable
+            // can show card checkout. A tap on a button still on the page explains it.
+            this.bindApplePayButton(options ?? {})
+            this.applyApplePayAvailability(false)
             return
         }
 
@@ -858,6 +862,8 @@ class StripeForm implements PaymentForm {
         let currency = 'usd';
         let productName = 'Subscription';
         let originalAmount = 0;
+        // With a trial offer the regular price is only the "after the offer" line: the sheet can go without it
+        let hasRegularPrice = !!options?.applePayConfig?.staticPrice;
         
         // Check if static price is provided in options
         if (options?.applePayConfig?.staticPrice) {
@@ -872,8 +878,8 @@ class StripeForm implements PaymentForm {
 
         // Get price from bundle if not using static price
         if (!options?.applePayConfig?.staticPrice && this.productBundle.properties) {
-            // Get the selected price macro from options, or use "new-price" as default ("full-price" after a trial
-            // offer: "new-price" is what the offer charges today)
+            // Get the selected price macro from options, or use "new-price" as default. With a trial offer
+            // "full-price", the regular price: "new-price" is what the offer charges today, "old-price" a struck price
             const priceMacro = options?.applePayConfig?.priceMacro || (trialOfferId ? "full-price" : "new-price");
             
             const priceString = getValueByPath(this.productBundle.properties, priceMacro);
@@ -891,6 +897,9 @@ class StripeForm implements PaymentForm {
                 
                 // Extract currency from price string
                 currency = extractCurrencyFromPrice(priceString, 'usd');
+                hasRegularPrice = true;
+            } else if (trialOfferId) {
+                log(`No price found for macro ${priceMacro}: Apple Pay shows the trial offer's price only`);
             } else {
                 logError(`No price found for macro ${priceMacro} in bundle properties`, true);
                 return false;
@@ -922,6 +931,17 @@ class StripeForm implements PaymentForm {
                 logError('Failed to initialize Apple Pay: no trial offer price (applePayConfig.trialOfferPrice or the "new-price" macro)', true);
                 return false;
             }
+            if (!hasRegularPrice) {
+                // Without the regular price the currency comes from the offer's price
+                const offerPriceString = this.productBundle.properties
+                    ? getValueByPath(this.productBundle.properties, "new-price")
+                    : null;
+                if (!offerPriceString) {
+                    logError('Failed to initialize Apple Pay: no currency for the trial offer price (the "full-price" or "new-price" macro, or applePayConfig.staticPrice)', true);
+                    return false;
+                }
+                currency = extractCurrencyFromPrice(offerPriceString, 'usd');
+            }
         }
 
         // Define payment request for Apple Pay
@@ -932,7 +952,7 @@ class StripeForm implements PaymentForm {
         let displayItems: { label: string, amount: number }[] | undefined;
         if (hasFreeTrial) {
             displayItems = [{ label: `${productName} (after trial)`, amount: originalAmount }];
-        } else if (hasTrialOffer) {
+        } else if (hasTrialOffer && hasRegularPrice) {
             displayItems = [{ label: `${productName} (after the introductory offer)`, amount: originalAmount }];
         }
 
