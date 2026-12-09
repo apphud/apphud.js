@@ -6,6 +6,7 @@ import { DEVICE_INSETS_CSS, STAGE_CSS } from "./stage-css";
 import { createSuccessPage, SUCCESS_CSS } from "./success-page";
 import { systemText } from "./system-texts";
 import { colorModeOf } from "./theme";
+import { scopeViewportUnits, viewportUnitsCss } from "./viewport-units";
 import type {
   CheckoutContext,
   CreateWebPaywallOptions,
@@ -53,11 +54,33 @@ export function createWebPaywall(
     STAGE_CSS + (options.hosted ? "" : DEVICE_INSETS_CSS) + SUCCESS_CSS;
   const templateStyle = doc.createElement("style");
   templateStyle.setAttribute("data-wp-template", "");
-  templateStyle.textContent = options.css;
+  templateStyle.textContent = options.hosted
+    ? options.css
+    : scopeViewportUnits(options.css);
   const root = doc.createElement("div");
   root.className = "wp";
   root.id = "wp-root";
   container.append(stageStyle, templateStyle, root);
+
+  // Outside the hosted page the template's viewport units are the box the
+  // paywall is mounted in (viewport-units.ts), kept in step with its size.
+  const viewportStyle = doc.createElement("style");
+  let viewportObserver: ResizeObserver | null = null;
+  if (!options.hosted) {
+    const box = "host" in container ? container.host : container;
+    const measure = () => {
+      viewportStyle.textContent = viewportUnitsCss(
+        box.clientWidth,
+        box.clientHeight,
+      );
+    };
+    container.insertBefore(viewportStyle, templateStyle);
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      viewportObserver = new ResizeObserver(measure);
+      viewportObserver.observe(box);
+    }
+  }
   const successPage = createSuccessPage(doc, options.returnUrl);
   // API html shares this page's origin. Strip script, iframe, object, embed,
   // on* handlers and javascript: URLs before the nodes are inserted.
@@ -573,6 +596,7 @@ export function createWebPaywall(
       if (destroyed) return;
       destroyed = true;
       listeners.abort();
+      viewportObserver?.disconnect();
       clearInterval(countdownTimer);
       checkoutMounted = false;
       try {

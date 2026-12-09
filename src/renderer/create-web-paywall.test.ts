@@ -135,6 +135,33 @@ describe("createWebPaywall lifecycle", () => {
   });
 });
 
+describe("createWebPaywall viewport units", () => {
+  const template: WebPaywallTemplate = {
+    ...fixture("apphud_branded"),
+    css: ".hero { height: 58vh; }",
+  };
+  const templateCss = (shadow: ShadowRoot) =>
+    shadow.querySelector("style[data-wp-template]")?.textContent;
+
+  it("measures them by the box outside the hosted page", () => {
+    const { host, shadow } = createHost();
+    Object.defineProperty(host, "clientWidth", { value: 390 });
+    Object.defineProperty(host, "clientHeight", { value: 844 });
+    create(shadow, { template });
+    expect(templateCss(shadow)).toBe(
+      ".hero { height: calc(58 * var(--wp-vh, 1vh)); }",
+    );
+    expect(shadow.textContent).toContain("--wp-vh: 8.44px");
+  });
+
+  it("keeps the device's own units on the hosted page", () => {
+    const { shadow } = createHost();
+    create(shadow, { template, hosted: true });
+    expect(templateCss(shadow)).toBe(".hero { height: 58vh; }");
+    expect(shadow.textContent).not.toContain("--wp-vh");
+  });
+});
+
 describe("createWebPaywall states", () => {
   it("switches plan and preview state on #wp-root", async () => {
     const events: string[] = [];
@@ -659,8 +686,9 @@ describe("createWebPaywall checkout", () => {
       };
     });
     expect(textOf(root, ".aph-success__title")).toBe("Готово");
-    // success_page.css is not read any more
-    expect(shadow.querySelectorAll("style")).toHaveLength(3);
+    // success_page.css is not read any more: stage, viewport units, template
+    // and the mock checkout's style only
+    expect(shadow.querySelectorAll("style")).toHaveLength(4);
     expect(shadow.textContent).not.toContain("background: red");
     paywall.destroy();
   });
