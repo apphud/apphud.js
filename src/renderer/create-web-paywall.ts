@@ -1,5 +1,6 @@
 import { createCarousels } from "./carousel";
 import { imageSrc } from "./icons";
+import { createPlanRows } from "./plan-row";
 import { getPath, hasLiquid, translate } from "./macros";
 import { safeHref } from "./safe-url";
 import { neutralizeWebPaywallHtml } from "./sanitize-html";
@@ -97,6 +98,8 @@ export function createWebPaywall(
     root.querySelector<T>(`#${id}`);
   // the template's carousels: their nodes stay, list redraws repaint them
   const carousels = createCarousels(root, doc);
+  // plan rows that scroll sideways keep the selected plan centred
+  const planRows = createPlanRows(root, doc, () => state.plan);
 
   const state: WebPaywallState = {
     locale: options.locale ?? "en",
@@ -344,6 +347,7 @@ export function createWebPaywall(
   function selectPlan(index: number, silent = false) {
     state.plan = index;
     paintPlan();
+    planRows.centre(index, silent ? "instant" : "smooth");
     options.onPlan?.(currentProduct(), { setTexts });
     if (checkoutMounted) checkout.setPlan(currentProduct());
     if (!silent) {
@@ -685,6 +689,7 @@ export function createWebPaywall(
       listeners.abort();
       viewportObserver?.disconnect();
       carousels.destroy();
+      planRows.destroy();
       clearInterval(countdownTimer);
       checkoutMounted = false;
       try {
