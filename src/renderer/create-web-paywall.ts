@@ -403,6 +403,33 @@ export function createWebPaywall(
     // Inline style: template CSS sets `display` on .wp__cta and beats [hidden].
     const cta = $("wp-cta");
     if (cta) cta.style.display = submitVisible ? "" : "none";
+    // a template's sticky footer drops into the flow without its button
+    root.classList.toggle("is-cta-hidden", !submitVisible);
+  }
+
+  // The part of the page the buyer sees: the window on the hosted page, the
+  // box the paywall is mounted in elsewhere (the builder's device frame).
+  function visibleArea() {
+    const view = doc.defaultView;
+    if (options.hosted || !view) {
+      return { top: 0, bottom: view?.innerHeight ?? 0 };
+    }
+    const box = ("host" in container ? container.host : container)
+      .getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom };
+  }
+
+  function reveal(element: HTMLElement, block: "start" | "nearest" = "start") {
+    if (destroyed) return;
+    const rect = element.getBoundingClientRect();
+    const area = visibleArea();
+    if (rect.top >= area.top && rect.bottom <= area.bottom) return;
+    try {
+      element.scrollIntoView?.({ block, behavior: "instant" });
+    } catch {
+      // an engine that does not know `instant`
+      element.scrollIntoView?.({ block });
+    }
   }
 
   // countdown for any [data-countdown] node: `timer.minutes` from the start
@@ -493,6 +520,10 @@ export function createWebPaywall(
       submitVisible = visible;
       renderSubmit();
     },
+    setFocused: (focused) => {
+      if (!destroyed) root.classList.toggle("is-checkout-focused", focused);
+    },
+    reveal,
     busy: () => state.status !== "idle",
   };
 

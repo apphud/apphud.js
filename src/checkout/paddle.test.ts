@@ -242,3 +242,77 @@ describe("Paddle on the hosted page", () => {
     page.paywall.destroy();
   });
 });
+
+describe("Paddle frame in view and in use", () => {
+  const opened = {
+    status: 200,
+    body: { data: { results: { id: "txn_1", customer_id: "ctm_1" } } },
+  };
+
+  const frameOf = (page: ReturnType<typeof setup>) =>
+    page.host.querySelector<HTMLElement>(
+      '[slot="apphud-checkout"] > div:last-child',
+    ) as HTMLElement;
+
+  // the frame sits below the box the paywall shows (0..700)
+  const watch = (page: ReturnType<typeof setup>) => {
+    vi.spyOn(page.host, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
+    );
+    const frame = frameOf(page);
+    vi.spyOn(frame, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 900, width: 390, height: 450 }),
+    );
+    const heights: string[] = [];
+    frame.scrollIntoView = vi.fn((options?: ScrollIntoViewOptions) => {
+      heights.push(`${options?.block}:${frame.style.minHeight}`);
+    });
+    return { frame, heights };
+  };
+
+  it("brings the frame into view with its height and counts it as the form", async () => {
+    const page = setup(opened);
+    await page.paywall.ready;
+    const { frame, heights } = watch(page);
+    page.cta().click();
+    await flush();
+
+    expect(heights).toEqual(["nearest:450px"]);
+    expect(page.root().classList.contains("is-checkout-focused")).toBe(true);
+    // without the template's button the footer is no longer sticky
+    expect(page.root().classList.contains("is-cta-hidden")).toBe(true);
+
+    page.paywall.setPlan(1);
+    await flush();
+    expect(page.root().classList.contains("is-checkout-focused")).toBe(false);
+    expect(frame.style.minHeight).toBe("");
+    page.paywall.destroy();
+  });
+
+  it("leaves the page where the buyer moved it while the frame was coming", async () => {
+    const page = setup(opened);
+    await page.paywall.ready;
+    const { heights } = watch(page);
+    page.cta().click();
+    document.dispatchEvent(new Event("wheel"));
+    await flush();
+    expect(page.paddle.Checkout.open).toHaveBeenCalled();
+    expect(heights).toEqual([]);
+    page.paywall.destroy();
+  });
+
+  it("drops the error of a failed open on the next press", async () => {
+    const page = setup({
+      status: 422,
+      body: { errors: [{ title: "Bundle has no Paddle product" }] },
+    });
+    await page.paywall.ready;
+    page.cta().click();
+    await flush();
+    expect(page.paywall.state.error).toBe("generic");
+
+    page.cta().click();
+    expect(page.paywall.state.error).toBeNull();
+    page.paywall.destroy();
+  });
+});

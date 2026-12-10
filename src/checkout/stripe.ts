@@ -12,6 +12,10 @@ import type {
   StripeExpressCheckoutElementConfirmEvent,
 } from "@stripe/stripe-js-endive";
 import {
+  createCheckoutFocus,
+  type CheckoutFocus,
+} from "../renderer/checkout-focus";
+import {
   paymentLayout,
   paymentParts,
   walletHeight,
@@ -123,6 +127,8 @@ export function createStripeCheckout(
     card: HTMLElement;
   } | null = null;
   let listeners: AbortController | null = null;
+  // the buyer is in the form: the paywall's `is-checkout-focused`
+  let focus: CheckoutFocus | null = null;
   let bundleId = "";
   // the session whose elements are in the slot
   let shown: Session | null = null;
@@ -352,7 +358,17 @@ export function createStripeCheckout(
     box.or.hidden = !parts.divider;
     box.link.hidden = !parts.link;
     box.pay.hidden = !parts.card;
+    if (box.pay.hidden) focus?.reset();
     ctx.setSubmit(!!bundleId && (parts.cta || failed));
+  }
+
+  // A press needs the form: the buyer is in it from now (the focus that
+  // follows may never land), and the whole pay box comes into view from its
+  // top, so the card shows even when its frame sizes later.
+  function revealForm() {
+    if (!ctx || !box) return;
+    focus?.set("pressed", true);
+    ctx.reveal(box.pay, "start");
   }
 
   function answer(available: boolean) {
@@ -377,11 +393,14 @@ export function createStripeCheckout(
   function openCard() {
     cardOpen = true;
     relayout();
-    if (box && !box.email.hidden) box.email.focus();
+    revealForm();
+    if (box && !box.email.hidden) box.email.focus({ preventScroll: true });
     else shown?.sdk.getPaymentElement()?.focus();
   }
 
   function hide() {
+    // a destroyed Payment Element may never post its blur
+    focus?.reset();
     if (shown) {
       shown.sdk.getExpressCheckoutElement()?.destroy();
       shown.sdk.getPaymentElement()?.destroy();
@@ -431,6 +450,12 @@ export function createStripeCheckout(
     });
     card.on("change", (event) => {
       cardComplete = event.complete;
+    });
+    card.on("focus", () => {
+      if (shown === session) focus?.set("card", true);
+    });
+    card.on("blur", () => {
+      if (shown === session) focus?.set("card", false);
     });
     card.mount(box.card);
     relayout();
@@ -497,7 +522,10 @@ export function createStripeCheckout(
       link.addEventListener(
         "click",
         () => {
-          if (ctx && !ctx.busy()) openCard();
+          if (!ctx || ctx.busy()) return;
+          // an old wallet error does not move on with the card form
+          ctx.clearError();
+          openCard();
         },
         { signal: listeners.signal },
       );
@@ -517,10 +545,21 @@ export function createStripeCheckout(
         },
         { signal: listeners.signal },
       );
+      email.addEventListener("focusin", () => focus?.set("email", true), {
+        signal: listeners.signal,
+      });
+      email.addEventListener("focusout", () => focus?.set("email", false), {
+        signal: listeners.signal,
+      });
       pay.append(email, card);
       root.append(express, or, link, pay);
       target.append(style, root);
       box = { root, express, or, link, pay, email, card };
+      focus = createCheckoutFocus(
+        doc,
+        () => box?.pay ?? null,
+        (focused) => ctx?.setFocused(focused),
+      );
       renderTexts();
       readTemplate();
       relayout();
@@ -553,15 +592,18 @@ export function createStripeCheckout(
       }
       const email = box?.email.value.trim() ?? "";
       const emailError = checkoutText(ctx, "errors.email");
+      // the error first: the footer has its height when the form is revealed
       if (shown.emailRequired && !EMAIL.test(email)) {
         box?.email.classList.add("is-invalid");
-        box?.email.focus();
         ctx.fail({ error: "email", message: emailError });
+        revealForm();
+        box?.email.focus({ preventScroll: true });
         return;
       }
       if (!cardComplete) {
-        shown.sdk.getPaymentElement()?.focus();
         ctx.fail({ error: "incomplete" });
+        revealForm();
+        shown.sdk.getPaymentElement()?.focus();
         return;
       }
       const bundle = bundleId;
@@ -576,6 +618,8 @@ export function createStripeCheckout(
     unmount() {
       seq++;
       hide();
+      focus?.destroy();
+      focus = null;
       clearTimeout(walletTimer);
       walletTimer = undefined;
       cardOpen = false;

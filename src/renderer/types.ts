@@ -137,7 +137,15 @@ export interface CheckoutContext {
   wait: <T>(task: () => Promise<T>) => Promise<T>;
   clearError: () => void;
   // Shows or hides the template's pay button (#wp-cta): Paddle has its own.
+  // The paywall root carries `is-cta-hidden` while it is hidden.
   setSubmit: (visible: boolean) => void;
+  // The buyer is in the payment form (its fields, or a press that opened
+  // it): the paywall root carries `is-checkout-focused`, and a template's
+  // sticky parts turn static under it. See checkout-focus.ts.
+  setFocused: (focused: boolean) => void;
+  // After a press opened or needs a part of the form: scrolls `element` into
+  // view at once unless it is fully in view already. `start` by default.
+  reveal: (element: HTMLElement, block?: "start" | "nearest") => void;
   busy: () => boolean;
 }
 

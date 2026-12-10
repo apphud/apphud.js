@@ -113,9 +113,32 @@ export function createPaddleCheckout(
     return paddle;
   };
 
+  // The buyer moved the page themselves (scroll, touch, keys) while the
+  // transaction was being created: the frame then opens where they are.
+  function watchMoves(doc: Document) {
+    let moved = false;
+    const watch = new AbortController();
+    for (const type of ["wheel", "touchmove", "keydown"]) {
+      doc.addEventListener(
+        type,
+        () => {
+          moved = true;
+        },
+        { capture: true, passive: true, signal: watch.signal },
+      );
+    }
+    return () => {
+      watch.abort();
+      return moved;
+    };
+  }
+
   function close() {
+    frame?.style.removeProperty("min-height");
     if (!transactionId) return;
     transactionId = null;
+    // the open frame was the form the buyer was in
+    ctx?.setFocused(false);
     void paddle?.then((instance) => instance?.Checkout.close()).catch(() => {});
     if (frame) {
       frame.textContent = "";
@@ -126,13 +149,20 @@ export function createPaddleCheckout(
 
   async function open() {
     if (!ctx || !frame || !bundleId) return;
-    const opened = await ctx.wait(async () => {
-      const [instance, subscription] = await Promise.all([
-        ensurePaddle().catch(() => undefined),
-        createSubscription(api, payload, provider, bundleId),
-      ]);
-      return { instance, subscription };
-    });
+    const stopWatching = watchMoves(frame.ownerDocument);
+    let buyerMoved = false;
+    let opened;
+    try {
+      opened = await ctx.wait(async () => {
+        const [instance, subscription] = await Promise.all([
+          ensurePaddle().catch(() => undefined),
+          createSubscription(api, payload, provider, bundleId),
+        ]);
+        return { instance, subscription };
+      });
+    } finally {
+      buyerMoved = stopWatching();
+    }
     const { instance, subscription } = opened;
     if (!ctx || !frame) return;
     if (!subscription.ok) {
@@ -149,6 +179,8 @@ export function createPaddleCheckout(
     }
     transactionId = subscription.id;
     ctx.setSubmit(false);
+    // the frame has its height before Paddle fills it, for the reveal below
+    frame.style.minHeight = `${FRAME_HEIGHT}px`;
     frame.classList.add(FRAME_CLASS);
     instance.Checkout.open({
       transactionId: subscription.id,
@@ -165,6 +197,9 @@ export function createPaddleCheckout(
         theme: "light",
       },
     });
+    // Paddle.js reports no focus: the open frame is the form the buyer is in
+    ctx.setFocused(true);
+    if (!buyerMoved) ctx.reveal(frame, "nearest");
   }
 
   return {
@@ -182,7 +217,10 @@ export function createPaddleCheckout(
       ctx?.setSubmit(!!bundleId);
     },
     submit() {
-      if (!transactionId) void open();
+      if (transactionId) return;
+      // a stale error from a failed open goes, as with Stripe's button
+      ctx?.clearError();
+      void open();
     },
     unmount() {
       close();

@@ -126,6 +126,8 @@ export function createPageCheckout(
     current = null;
     if (body) body.textContent = "";
     const form = kind && formFor(kind);
+    // the form the buyer was in is gone
+    ctx?.setFocused(false);
     if (!ctx || !body || !kind || !form) {
       ctx?.setSubmit(false);
       return;

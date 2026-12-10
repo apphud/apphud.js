@@ -843,6 +843,99 @@ describe("mock checkout layouts", () => {
         .ApplePaySession;
     }
   });
+
+  // the slot's card fields sit at `top`..`top + 200`, the box shows 0..700
+  const placeForm = (root: HTMLElement, top: number) => {
+    const host = (root.getRootNode() as ShadowRoot).host as HTMLElement;
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
+    );
+    const grid = root.querySelector<HTMLElement>(".aph-mock__fields");
+    if (!grid) throw new Error("no card fields");
+    vi.spyOn(grid, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: top, width: 390, height: 200 }),
+    );
+    const calls: string[] = [];
+    const scroll = vi.fn((options?: ScrollIntoViewOptions) => {
+      calls.push(`scroll:${options?.block}:${options?.behavior}`);
+    });
+    grid.scrollIntoView = scroll;
+    const number = root.querySelector<HTMLInputElement>('[data-field="number"]');
+    if (!number) throw new Error("no card number");
+    const focus = number.focus.bind(number);
+    vi.spyOn(number, "focus").mockImplementation((options) => {
+      calls.push(`focus:${options?.preventScroll ?? false}`);
+      focus(options);
+    });
+    return { grid, number, scroll, calls };
+  };
+
+  it("marks the root while the pay button is hidden", async () => {
+    const wallet = await mountWith("wallet", "apple_pay");
+    expect(wallet.root.classList.contains("is-cta-hidden")).toBe(true);
+    const link = await mountWith("wallet_card_link", "apple_pay");
+    expect(link.root.classList.contains("is-cta-hidden")).toBe(true);
+    link.root.querySelector<HTMLButtonElement>(".aph-mock__link")?.click();
+    expect(link.root.classList.contains("is-cta-hidden")).toBe(false);
+    const none = await mountWith("wallet", "none");
+    expect(none.root.classList.contains("is-cta-hidden")).toBe(false);
+  });
+
+  it("brings the card fields into view on a press, before their focus", async () => {
+    const { root } = await mountWith("wallet_card_on_tap", "apple_pay");
+    const { calls } = placeForm(root, 900);
+    submit(root);
+    expect(calls).toEqual(["scroll:start:instant", "focus:true"]);
+    // the press counts as being in the form, whether the focus lands or not
+    expect(root.classList.contains("is-checkout-focused")).toBe(true);
+
+    // the next press finds the card incomplete: the fields again
+    calls.length = 0;
+    submit(root);
+    expect(calls).toEqual(["scroll:start:instant", "focus:true"]);
+  });
+
+  it("does not scroll card fields already in view", async () => {
+    const { root } = await mountWith("wallet_card_link", "apple_pay");
+    const { scroll, calls } = placeForm(root, 300);
+    root.querySelector<HTMLButtonElement>(".aph-mock__link")?.click();
+    expect(scroll).not.toHaveBeenCalled();
+    expect(calls).toEqual(["focus:true"]);
+  });
+
+  it("drops an old error when the link opens the card", async () => {
+    const { paywall, root } = await mountWith("wallet_card_link", "apple_pay");
+    paywall.preview("error");
+    expect(root.classList.contains("has-error")).toBe(true);
+    root.querySelector<HTMLButtonElement>(".aph-mock__link")?.click();
+    expect(paywall.state.error).toBeNull();
+    expect(root.classList.contains("has-error")).toBe(false);
+  });
+
+  it("is in the form while a card field has the focus", async () => {
+    const { root } = await mountWith(undefined, "none");
+    const number = root.querySelector<HTMLInputElement>('[data-field="number"]');
+    number?.focus();
+    expect(root.classList.contains("is-checkout-focused")).toBe(true);
+    number?.blur();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(root.classList.contains("is-checkout-focused")).toBe(false);
+  });
+
+  it("keeps the card open when the wallet answers late, as Stripe does", async () => {
+    const { shadow } = createHost();
+    const paywall = create(shadow, {
+      template: withLayout("wallet"),
+      mock: { wallet: "apple_pay", walletLate: 20 },
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    // the late wallet first answers "none": the card form shows
+    expect(visible(rootOf(shadow))).toBe("card cta");
+    await paywall.ready;
+    expect(visible(rootOf(shadow))).toBe("wallet or card cta");
+    paywall.destroy();
+  });
 });
 
 describe("createWebPaywall lists", () => {

@@ -714,3 +714,136 @@ describe("Stripe payment layouts", () => {
     page.paywall.destroy();
   });
 });
+
+describe("Stripe form in view and in use", () => {
+  const withWallet = { availablePaymentMethods: { applePay: true } };
+
+  // The pay box sits below the box the paywall shows (0..700); records the
+  // scroll and the focus calls in order, and whether the error showed first.
+  const watch = (page: ReturnType<typeof setup>) => {
+    vi.spyOn(page.host, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
+    );
+    const pay = page.frame().querySelector<HTMLElement>(".aph-stripe__pay");
+    const email = page
+      .frame()
+      .querySelector<HTMLInputElement>(".aph-stripe__email");
+    if (!pay || !email) throw new Error("no Stripe form");
+    vi.spyOn(pay, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 900, width: 390, height: 300 }),
+    );
+    const calls: string[] = [];
+    const errorShown = () =>
+      page.root().classList.contains("has-error") ? "+error" : "";
+    pay.scrollIntoView = vi.fn((options?: ScrollIntoViewOptions) => {
+      calls.push(`scroll:${options?.block}:${options?.behavior}${errorShown()}`);
+    });
+    const focusEmail = email.focus.bind(email);
+    vi.spyOn(email, "focus").mockImplementation((options) => {
+      calls.push(`email:${options?.preventScroll ?? false}`);
+      focusEmail(options);
+    });
+    page.card()?.focus.mockImplementation(() => calls.push("card"));
+    return { calls, pay, email };
+  };
+
+  const focused = (page: ReturnType<typeof setup>) =>
+    page.root().classList.contains("is-checkout-focused");
+
+  it("brings the pay box into view from the link, before the card's focus", async () => {
+    const page = setup([], pagePayload(), undefined, "wallet_card_link");
+    await page.paywall.ready;
+    await flush();
+    page.handlers.express.ready(withWallet);
+    const { calls } = watch(page);
+    page.paywall.preview("error");
+
+    page.frame().querySelector<HTMLButtonElement>(".aph-stripe__link")?.click();
+    expect(calls).toEqual(["scroll:start:instant", "card"]);
+    // the old error went; the press counts as being in the form
+    expect(page.paywall.state.error).toBeNull();
+    expect(focused(page)).toBe(true);
+    page.paywall.destroy();
+  });
+
+  it("brings the pay box into view on the first press: wallet_card_on_tap", async () => {
+    const page = setup([], pagePayload(), undefined, "wallet_card_on_tap");
+    await page.paywall.ready;
+    await flush();
+    page.handlers.express.ready(withWallet);
+    const { calls } = watch(page);
+    page.cta().click();
+    expect(calls).toEqual(["scroll:start:instant", "card"]);
+    expect(focused(page)).toBe(true);
+    page.paywall.destroy();
+  });
+
+  it("shows the error, then the pay box, then focuses the field", async () => {
+    const page = setup([withResults({ email_required: true })]);
+    await page.paywall.ready;
+    await flush();
+    const { calls, email } = watch(page);
+
+    email.value = "nope";
+    page.cta().click();
+    expect(calls).toEqual(["scroll:start:instant+error", "email:true"]);
+
+    calls.length = 0;
+    email.value = "buyer@example.com";
+    page.cta().click();
+    // the card is incomplete
+    expect(calls).toEqual(["scroll:start:instant+error", "card"]);
+    page.paywall.destroy();
+  });
+
+  it("follows the email and the card, and clears on a plan switch", async () => {
+    const page = setup([withResults({ email_required: true })]);
+    await page.paywall.ready;
+    await flush();
+    const { email } = watch(page);
+
+    email.focus();
+    expect(focused(page)).toBe(true);
+    // a late blur of the card does not turn off the email's focus
+    page.handlers.card.blur({});
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(focused(page)).toBe(true);
+
+    email.blur();
+    page.handlers.card.focus({});
+    expect(focused(page)).toBe(true);
+    // the Payment Element is destroyed on another plan, without a blur
+    page.root().querySelectorAll<HTMLElement>(".plan")[1].click();
+    expect(focused(page)).toBe(false);
+    page.paywall.destroy();
+  });
+
+  it("hides the pay button, and marks the root, for a plan without a bundle", async () => {
+    const page = setup([]);
+    await page.paywall.ready;
+    await flush();
+    expect(page.root().classList.contains("is-cta-hidden")).toBe(false);
+    page.paywall.updateData((draft) => {
+      (draft.plans as unknown[]).push({ title: "Free" });
+    });
+    page.paywall.setPlan(2);
+    await flush();
+    expect(page.cta().style.display).toBe("none");
+    expect(page.root().classList.contains("is-cta-hidden")).toBe(true);
+    page.paywall.destroy();
+  });
+
+  it("never scrolls without a press: wallet answers and the timeout", async () => {
+    vi.useFakeTimers();
+    const page = setup([], pagePayload(), undefined, "wallet_card_link");
+    await page.paywall.ready;
+    await flush();
+    const { calls } = watch(page);
+    await vi.advanceTimersByTimeAsync(WALLET_TIMEOUT);
+    expect(parts(page)).toBe("card cta");
+    page.handlers.express.ready(withWallet);
+    expect(calls).toEqual([]);
+    expect(focused(page)).toBe(false);
+    page.paywall.destroy();
+  });
+});

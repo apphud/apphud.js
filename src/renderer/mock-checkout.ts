@@ -1,3 +1,4 @@
+import { createCheckoutFocus, type CheckoutFocus } from "./checkout-focus";
 import { builtinIcon } from "./icons";
 import { paymentLayout, paymentParts, type PaymentLayout } from "./payment-layout";
 import { localeText, systemText } from "./system-texts";
@@ -21,6 +22,10 @@ export interface MockCheckoutOptions {
   simulatePayments?: boolean;
   // The wallet check of the current mode answered.
   onWallet?: (available: boolean) => void;
+  // A wallet that answers late, as on the hosted page: the check first answers
+  // "no wallet" (Stripe's timeout), then the mode's own answer after this many
+  // milliseconds. A card form already open stays open.
+  walletLate?: number;
 }
 
 export interface MockCheckout {
@@ -131,6 +136,8 @@ export function createMockCheckout(
   let slot: HTMLElement | null = null;
   let box: MockBox | null = null;
   let listeners: AbortController | null = null;
+  // the buyer is in the card fields: the paywall's `is-checkout-focused`
+  let focus: CheckoutFocus | null = null;
   // Bumped on unmount and on each check: an answer that outlives either is dropped.
   let seq = 0;
   // Cleared on unmount, so a pending payment never resolves.
@@ -158,6 +165,7 @@ export function createMockCheckout(
     box.or.hidden = !parts.divider;
     box.link.hidden = !parts.link;
     box.grid.hidden = !parts.card;
+    if (box.grid.hidden) focus?.reset();
     ctx.setSubmit(parts.cta);
   };
 
@@ -199,15 +207,32 @@ export function createMockCheckout(
       checked === "apple_pay" ? true : checked === "none" ? false : detectWallet();
     await Promise.resolve();
     if (token !== seq || !box) return;
+    if (options.walletLate !== undefined) {
+      available = false;
+      relayout();
+      await sleep(options.walletLate);
+      if (token !== seq || !box) return;
+      // Stripe's rule: the buyer may be filling the card already
+      if (answer) cardOpen = true;
+    }
     available = answer;
     relayout();
     options.onWallet?.(answer);
   };
 
+  // A press needs the card fields, as on the hosted page: the buyer is in the
+  // form from now, and it comes into view from its top.
+  const revealForm = () => {
+    if (!ctx || !box) return;
+    focus?.set("pressed", true);
+    ctx.reveal(box.grid, "start");
+  };
+
   const openCard = () => {
     cardOpen = true;
     relayout();
-    box?.fields.number.focus();
+    revealForm();
+    box?.fields.number.focus({ preventScroll: true });
   };
 
   const setInvalid = (on: boolean) =>
@@ -283,7 +308,9 @@ export function createMockCheckout(
     link.addEventListener(
       "click",
       () => {
-        if (ctx && !ctx.busy()) openCard();
+        if (!ctx || ctx.busy()) return;
+        clearError();
+        openCard();
       },
       { signal },
     );
@@ -360,6 +387,12 @@ export function createMockCheckout(
     cvcBox.append(cvc);
     const grid = el("div", "aph-mock__fields");
     grid.append(numberBox, expiry, cvcBox);
+    grid.addEventListener("focusin", () => focus?.set("card", true), {
+      signal,
+    });
+    grid.addEventListener("focusout", () => focus?.set("card", false), {
+      signal,
+    });
     const or = el("div", "aph-mock__or");
     root.append(express, or, link, grid);
     return {
@@ -382,6 +415,11 @@ export function createMockCheckout(
       const style = context.doc.createElement("style");
       style.textContent = MOCK_CSS;
       box = build(context.doc, listeners.signal);
+      focus = createCheckoutFocus(
+        context.doc,
+        () => box?.grid ?? null,
+        (focused) => ctx?.setFocused(focused),
+      );
       target.append(style, box.root);
       readLayout();
       refreshTexts();
@@ -402,6 +440,8 @@ export function createMockCheckout(
       if (invalid) {
         setInvalid(true);
         ctx.fail({ error: invalid });
+        revealForm();
+        box?.fields.number.focus({ preventScroll: true });
         return;
       }
       void ctx.pay("card", payCard);
@@ -413,6 +453,9 @@ export function createMockCheckout(
     },
     unmount() {
       seq++;
+      focus?.reset();
+      focus?.destroy();
+      focus = null;
       timers.forEach((id) => clearTimeout(id));
       timers.clear();
       listeners?.abort();
