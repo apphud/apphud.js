@@ -34,6 +34,9 @@ const errorMessage = (e: unknown) =>
 const PLAN_NODES = '[data-list="plans"] > [data-index]';
 // Where the checkout mounts its payment form; the renderer draws nothing inside.
 const CHECKOUT_SLOT = "[data-checkout]";
+// Nodes that already turn Enter and Space into a click.
+const NATIVELY_ACTIVATED = "button, a[href], input, label, summary";
+const PLAN_INDEX = /^\d+$/;
 
 /**
  * Renders one screen (its template's html and css, its data) into `container`
@@ -286,6 +289,22 @@ export function createWebPaywall(
   }
 
   const planNodes = () => root.querySelectorAll<HTMLElement>(PLAN_NODES);
+  const selectPlanNodes = () =>
+    root.querySelectorAll<HTMLElement>('[data-action="select-plan"]');
+
+  // `data-plan` of a select-plan node: one plan index, or two for a toggle
+  // (the first is its "on" plan). Anything else: null, the node does nothing.
+  function planIndices(node: HTMLElement): number[] | null {
+    const tokens = (node.dataset.plan ?? "").trim().split(/\s+/);
+    if (tokens.length > 2) return null;
+    const count = plans().length;
+    const indices = tokens.map((token) =>
+      PLAN_INDEX.test(token) ? Number(token) : -1,
+    );
+    return indices.every((index) => index >= 0 && index < count)
+      ? indices
+      : null;
+  }
 
   function renderPlans() {
     const count = plans().length;
@@ -308,6 +327,13 @@ export function createWebPaywall(
       const value = planText(node.dataset.planBind ?? "");
       node.textContent = value;
       node.classList.toggle("is-empty", !value);
+    });
+    // a toggle (two indices) is on while its first plan is selected
+    selectPlanNodes().forEach((node) => {
+      const indices = planIndices(node);
+      if (indices?.length === 2) {
+        node.setAttribute("aria-checked", String(state.plan === indices[0]));
+      }
     });
     renderCtaLabel();
   }
@@ -518,6 +544,21 @@ export function createWebPaywall(
       ?.scrollIntoView?.({ behavior: "smooth", block: "center" });
   }
 
+  // select-plan: one index selects it; a toggle selects its second plan
+  // while its first is selected, else its first.
+  function pressPlanAction(node: HTMLElement) {
+    if (state.status === "processing") return;
+    const indices = planIndices(node);
+    if (!indices) return;
+    const [on, off = on] = indices;
+    selectPlan(state.plan === on ? off : on);
+  }
+
+  function runAction(node: HTMLElement) {
+    if (node.dataset.action === "scroll-to-pay") scrollToCheckout();
+    else if (node.dataset.action === "select-plan") pressPlanAction(node);
+  }
+
   const eventElement = (e: Event) =>
     e.target instanceof Element ? e.target : null;
 
@@ -533,7 +574,7 @@ export function createWebPaywall(
       }
       const action = target.closest<HTMLElement>("[data-action]");
       if (action && root.contains(action)) {
-        if (action.dataset.action === "scroll-to-pay") scrollToCheckout();
+        runAction(action);
         return;
       }
       const plan = target.closest<HTMLElement>(PLAN_NODES);
@@ -547,7 +588,16 @@ export function createWebPaywall(
     "keydown",
     (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
-      const plan = eventElement(e)?.closest<HTMLElement>(PLAN_NODES);
+      const target = eventElement(e);
+      // a native control turns the key into a click itself
+      const action = target?.closest<HTMLElement>("[data-action]");
+      if (action && root.contains(action)) {
+        if (action.matches(NATIVELY_ACTIVATED)) return;
+        e.preventDefault();
+        if (!e.repeat) runAction(action);
+        return;
+      }
+      const plan = target?.closest<HTMLElement>(PLAN_NODES);
       if (!plan) return;
       e.preventDefault();
       selectPlan(Number(plan.dataset.index));

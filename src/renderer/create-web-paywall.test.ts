@@ -1048,3 +1048,144 @@ describe("createWebPaywall rendered texts", () => {
     expect(textOf(root, ".plan-price")).toBe("");
   });
 });
+
+describe("createWebPaywall select-plan action", () => {
+  const template: WebPaywallTemplate = {
+    name: "select_plan",
+    title: "Select plan",
+    schema: [],
+    css: "",
+    html: `
+      <div data-list="plans">
+        <template><div class="plan"><span data-item-bind="title"></span></div></template>
+      </div>
+      <div id="toggle" role="switch" tabindex="0" data-action="select-plan" data-plan="0 1"></div>
+      <button id="button-toggle" type="button" data-action="select-plan" data-plan="1 0"></button>
+      <button id="pick" type="button" data-action="select-plan" data-plan="2"></button>
+      <div id="invalid" data-action="select-plan"></div>
+      <div data-checkout></div>
+      <div id="wp-error"><span id="wp-error-text"></span></div>
+      <button id="wp-cta" type="button"><span id="wp-cta-label"></span></button>
+    `,
+    data: {
+      plans: [
+        { title: "Trial", product: { bundle_id: "b-trial" } },
+        { title: "Year", product: { bundle_id: "b-year" } },
+        { title: "Month", product: { bundle_id: "b-month" } },
+      ],
+    },
+  };
+
+  const mount = async (onEvent = vi.fn()) => {
+    const { shadow } = createHost();
+    const paywall = create(shadow, { template, onEvent });
+    await paywall.ready;
+    const root = rootOf(shadow);
+    const node = (id: string) => {
+      const found = root.querySelector<HTMLElement>(`#${id}`);
+      if (!found) throw new Error(`no #${id}`);
+      return found;
+    };
+    return { paywall, root, node, onEvent };
+  };
+
+  const press = (node: HTMLElement, key: string, repeat = false) =>
+    node.dispatchEvent(
+      new KeyboardEvent("keydown", { key, repeat, bubbles: true }),
+    );
+
+  it("selects a plan, and a toggle flips between its two", async () => {
+    const { paywall, root, node, onEvent } = await mount();
+    const setPlan = vi.spyOn(paywall.mock.checkout, "setPlan");
+
+    expect(node("toggle").getAttribute("aria-checked")).toBe("true");
+    expect(node("pick").hasAttribute("aria-checked")).toBe(false);
+
+    node("toggle").click();
+    expect(paywall.state.plan).toBe(1);
+    expect(node("toggle").getAttribute("aria-checked")).toBe("false");
+    expect(planNodes(root)[1].classList.contains("is-selected")).toBe(true);
+    expect(setPlan).toHaveBeenLastCalledWith({ bundle_id: "b-year" });
+    expect(onEvent).toHaveBeenLastCalledWith("plan_selected", {
+      index: 1,
+      bundle_id: "b-year",
+    });
+
+    node("toggle").click();
+    expect(paywall.state.plan).toBe(0);
+    expect(node("toggle").getAttribute("aria-checked")).toBe("true");
+
+    node("pick").click();
+    expect(paywall.state.plan).toBe(2);
+    // a plan outside the pair: the toggle turns on
+    expect(node("toggle").getAttribute("aria-checked")).toBe("false");
+    node("toggle").click();
+    expect(paywall.state.plan).toBe(0);
+
+    // the button toggle's "on" plan is the second one
+    expect(node("button-toggle").getAttribute("aria-checked")).toBe("false");
+    node("button-toggle").click();
+    expect(paywall.state.plan).toBe(1);
+    expect(node("button-toggle").getAttribute("aria-checked")).toBe("true");
+    paywall.destroy();
+  });
+
+  it.each([
+    ["no plan", undefined],
+    ["an empty plan", ""],
+    ["spaces only", "  "],
+    ["a negative index", "-1"],
+    ["an index out of range", "3"],
+    ["three indices", "0 1 2"],
+    ["a word", "one"],
+    ["a fraction", "1.5"],
+  ])("does nothing for %s", async (_name, plan) => {
+    const { paywall, node } = await mount();
+    if (plan === undefined) node("invalid").removeAttribute("data-plan");
+    else node("invalid").setAttribute("data-plan", plan);
+    node("pick").click();
+    const before = paywall.state.plan;
+
+    node("invalid").click();
+    expect(paywall.state.plan).toBe(before);
+    expect(node("invalid").hasAttribute("aria-checked")).toBe(false);
+    paywall.destroy();
+  });
+
+  it("reads indices split by any whitespace", async () => {
+    const { paywall, node } = await mount();
+    node("invalid").setAttribute("data-plan", " 2 \t 0 ");
+    node("invalid").click();
+    expect(paywall.state.plan).toBe(2);
+    node("invalid").click();
+    expect(paywall.state.plan).toBe(0);
+    paywall.destroy();
+  });
+
+  it("does nothing while a payment is processing", async () => {
+    const { paywall, node } = await mount();
+    paywall.preview("processing");
+    node("toggle").click();
+    expect(paywall.state.plan).toBe(0);
+    paywall.destroy();
+  });
+
+  it("runs from the keyboard where the node is not a native control", async () => {
+    const { paywall, node } = await mount();
+
+    press(node("toggle"), "Enter");
+    expect(paywall.state.plan).toBe(1);
+    press(node("toggle"), " ");
+    expect(paywall.state.plan).toBe(0);
+    // a held key repeats nothing
+    press(node("toggle"), "Enter", true);
+    expect(paywall.state.plan).toBe(0);
+
+    // a button gets its click from the browser: the keydown alone does nothing
+    press(node("button-toggle"), "Enter");
+    expect(paywall.state.plan).toBe(0);
+    node("button-toggle").click();
+    expect(paywall.state.plan).toBe(1);
+    paywall.destroy();
+  });
+});
