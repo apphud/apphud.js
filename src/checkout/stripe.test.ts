@@ -736,7 +736,9 @@ describe("Stripe form in view and in use", () => {
     const errorShown = () =>
       page.root().classList.contains("has-error") ? "+error" : "";
     pay.scrollIntoView = vi.fn((options?: ScrollIntoViewOptions) => {
-      calls.push(`scroll:${options?.block}:${options?.behavior}${errorShown()}`);
+      calls.push(
+        `scroll:${options?.block}:${options?.behavior}${errorShown()}`,
+      );
     });
     const focusEmail = email.focus.bind(email);
     vi.spyOn(email, "focus").mockImplementation((options) => {

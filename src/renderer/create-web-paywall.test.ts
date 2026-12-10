@@ -860,7 +860,9 @@ describe("mock checkout layouts", () => {
       calls.push(`scroll:${options?.block}:${options?.behavior}`);
     });
     grid.scrollIntoView = scroll;
-    const number = root.querySelector<HTMLInputElement>('[data-field="number"]');
+    const number = root.querySelector<HTMLInputElement>(
+      '[data-field="number"]',
+    );
     if (!number) throw new Error("no card number");
     const focus = number.focus.bind(number);
     vi.spyOn(number, "focus").mockImplementation((options) => {
@@ -914,7 +916,9 @@ describe("mock checkout layouts", () => {
 
   it("is in the form while a card field has the focus", async () => {
     const { root } = await mountWith(undefined, "none");
-    const number = root.querySelector<HTMLInputElement>('[data-field="number"]');
+    const number = root.querySelector<HTMLInputElement>(
+      '[data-field="number"]',
+    );
     number?.focus();
     expect(root.classList.contains("is-checkout-focused")).toBe(true);
     number?.blur();

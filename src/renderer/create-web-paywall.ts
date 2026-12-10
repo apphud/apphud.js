@@ -1,3 +1,4 @@
+import { createCarousels } from "./carousel";
 import { imageSrc } from "./icons";
 import { getPath, hasLiquid, translate } from "./macros";
 import { safeHref } from "./safe-url";
@@ -94,6 +95,8 @@ export function createWebPaywall(
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
     root.querySelector<T>(`#${id}`);
+  // the template's carousels: their nodes stay, list redraws repaint them
+  const carousels = createCarousels(root, doc);
 
   const state: WebPaywallState = {
     locale: options.locale ?? "en",
@@ -414,8 +417,9 @@ export function createWebPaywall(
     if (options.hosted || !view) {
       return { top: 0, bottom: view?.innerHeight ?? 0 };
     }
-    const box = ("host" in container ? container.host : container)
-      .getBoundingClientRect();
+    const box = (
+      "host" in container ? container.host : container
+    ).getBoundingClientRect();
     return { top: box.top, bottom: box.bottom };
   }
 
@@ -462,6 +466,7 @@ export function createWebPaywall(
     renderSuccessPage();
     setStatus(state.status);
     renderCountdown();
+    carousels.paint();
     if (checkoutMounted) void checkout.refresh?.();
   }
 
@@ -603,6 +608,7 @@ export function createWebPaywall(
         if (state.status === "idle") checkout.submit?.();
         return;
       }
+      if (carousels.click(target)) return;
       const action = target.closest<HTMLElement>("[data-action]");
       if (action && root.contains(action)) {
         runAction(action);
@@ -678,6 +684,7 @@ export function createWebPaywall(
       destroyed = true;
       listeners.abort();
       viewportObserver?.disconnect();
+      carousels.destroy();
       clearInterval(countdownTimer);
       checkoutMounted = false;
       try {
