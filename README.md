@@ -171,6 +171,8 @@ Call `apphud.paymentForm()` only in response to a user action, such as submittin
 
 `paymentForm()` creates the Apphud subscription/transaction first, then opens Paddle Checkout with the returned `transactionId`. Therefore, `POST /subscriptions` before the Paddle modal is expected after a purchase click, but must not happen on page load.
 
+To hide “Add VAT number”, pass `paddleSettings: { showAddTaxId: false }` to `apphud.paymentForm()`. Omit this option to keep your Paddle checkout defaults. [Paddle ignores this setting for express checkout](https://developer.paddle.com/paddle-js/methods/paddle-checkout-open/).
+
 ### Example:
 HTML
 ```html

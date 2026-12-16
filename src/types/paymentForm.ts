@@ -157,6 +157,8 @@ export interface PaddleSettingsOptions {
     displayMode?: string;
     allowedPaymentMethods?: string[];
     theme?: 'light' | 'dark';
+    /** Set to false to hide the tax ID option in Paddle Checkout. Ignored for express checkout. */
+    showAddTaxId?: boolean;
     errorCallback?: (error: string) => void;
 }
 
