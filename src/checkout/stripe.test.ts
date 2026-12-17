@@ -225,7 +225,7 @@ describe("Stripe on the hosted page", () => {
       buttonType: { applePay: "subscribe", googlePay: "subscribe" },
       buttonTheme: { applePay: "white", googlePay: "white" },
       buttonHeight: 48,
-      layout: { maxColumns: 1, maxRows: 1, overflow: "never" },
+      layout: { maxColumns: 1, maxRows: 1, overflow: "auto" },
       paymentMethodOrder: ["apple_pay", "google_pay"],
     });
     expect(page.sdk.createPaymentElement).toHaveBeenCalledWith(

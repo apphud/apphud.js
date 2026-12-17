@@ -217,8 +217,10 @@ export function createStripeCheckout(
       buttonType: { applePay: type, googlePay: type },
       buttonTheme: { applePay: color, googlePay: color },
       buttonHeight: buttonHeight(),
-      // one full-width button: a device offers one of the two anyway
-      layout: { maxColumns: 1, maxRows: 1, overflow: "never" },
+      // One full-width button: a device offers one of the two anyway. Stripe
+      // takes overflow "never" only with maxRows 0 and refuses to mount the
+      // element otherwise (IntegrationError), which hid every wallet.
+      layout: { maxColumns: 1, maxRows: 1, overflow: "auto" },
       paymentMethodOrder: ["apple_pay", "google_pay"],
     } as StripeCheckoutExpressCheckoutElementOptions;
   };
