@@ -8,6 +8,7 @@ declare global {
             openPaymentSetup?: (merchantIdentifier: string) => Promise<boolean>
         };
         ApphudSDKVersion?: string;
+        ApphudCheckoutVersion?: string;
         gtag: (...args: any[]) => void;
         gaGlobal: {
             vid: string

@@ -19,6 +19,11 @@ function autoMount() {
   }
 }
 
+if (typeof window !== "undefined") {
+  // The version comes from the bundle banner (rollup.config.js).
+  window.console.log(`Apphud Checkout SDK ${window.ApphudCheckoutVersion || "unknown"}`);
+}
+
 if (typeof document !== "undefined") {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", autoMount, { once: true });
