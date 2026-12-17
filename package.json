@@ -30,6 +30,7 @@
     "lint": "eslint src",
     "docs": "typedoc",
     "deploy": "bash scripts/deploy.sh",
+    "rollback": "bash scripts/rollback.sh",
     "build_and_deploy": "npm run build && npm run deploy"
   },
   "keywords": [
