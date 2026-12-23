@@ -1,6 +1,7 @@
 export interface Error {
     id: string
     title: string
+    code?: string | number | null
 }
 
 export interface BackendResponse {
@@ -18,6 +19,7 @@ export interface SubscriptionParams {
     payment_method_id?: string
     trial_period_days?: number
     discount_id?: string
+    trial_offer_id?: string
     metadata?: {
         amplitude_id?: string | null
         [key: string]: any

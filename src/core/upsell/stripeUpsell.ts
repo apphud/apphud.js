@@ -46,14 +46,19 @@ class StripeUpsellForm implements UpsellForm {
                 },
             };
 
-            // Add trial days if available
-            if (introOffer?.stripe_free_trial_days) {
-                subscriptionPayload.trial_period_days = parseInt(introOffer.stripe_free_trial_days);
-            }
+            if (introOffer?.stripe_trial_offer_id) {
+                // A trial offer carries its own prices: no trial days or coupon next to it
+                subscriptionPayload.trial_offer_id = introOffer.stripe_trial_offer_id;
+            } else {
+                // Add trial days if available
+                if (introOffer?.stripe_free_trial_days) {
+                    subscriptionPayload.trial_period_days = parseInt(introOffer.stripe_free_trial_days);
+                }
 
-            // Add coupon if available
-            if (introOffer?.stripe_coupon_id) {
-                subscriptionPayload.discount_id = introOffer.stripe_coupon_id;
+                // Add coupon if available
+                if (introOffer?.stripe_coupon_id) {
+                    subscriptionPayload.discount_id = introOffer.stripe_coupon_id;
+                }
             }
 
             // Create the subscription

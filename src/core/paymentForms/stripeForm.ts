@@ -1,4 +1,4 @@
-import {documentReady, log, logError, getAmplitudeId, getValueByPath, trackFacebookPurchaseEvent} from "../../utils"
+import {documentReady, log, logError, getAmplitudeId, getValueByPath, trackFacebookPurchaseEvent, buildStripeMetadata} from "../../utils"
 import { extractCurrencyFromPrice } from "../../utils/currencies"
 import api from '../api'
 import {
@@ -7,7 +7,7 @@ import {
     PaymentProviderKey
 } from "../config/constants"
 import {CustomerSetup, PaymentForm, PaymentProviderFormOptions, Subscription, User, StripeSubscriptionOptions, ProductBundle, PaymentProvider} from "../../types"
-import { isUnprocessableEntityError } from "../api/httpError"
+import { HttpError, INVALID_TRIAL_OFFER_CODE, configurationErrorCode, configurationErrorMessage, isConfigurationError, isUnprocessableEntityError } from "../api/httpError"
 import {
     loadStripe,
     Stripe,
@@ -32,6 +32,8 @@ import {
 // Stripe.js loaded with the Apphud platform key and no apiVersion takes the platform account's default API
 // version. Pinned, so a change of that default does not move every payment form with it.
 const STRIPE_API_VERSION = "2019-11-05"
+// Shown to the buyer when the server rejects stripeMetadata or the trial offer; the reason goes to the console.
+const INVALID_METADATA_BUYER_MESSAGE = "Payment could not be processed. Please contact support."
 
 const ELEMENT_IDS = {
     new: {
@@ -75,6 +77,10 @@ class StripeForm implements PaymentForm {
     private stripeCanMakePayment: boolean | null = null;
     private canMakePaymentPromise: Promise<boolean> | null = null;
     private isActive: boolean = true;
+    // Set when the server rejected stripeMetadata: the pay buttons stay bound
+    // (removing the submit handler would let the form submit natively), so they
+    // check this flag and do nothing.
+    private checkoutStopped: boolean = false;
     private formOptions: PaymentProviderFormOptions = {};
     private static readonly STRIPE_SUBMIT_TIMEOUT_MS = 15000;
 
@@ -177,6 +183,12 @@ class StripeForm implements PaymentForm {
     }
 
     private displayError(message: string): void {
+        // Keep the invalid-metadata message: late callbacks (Apple Pay sheet, timeouts)
+        // must not replace it once checkout is stopped.
+        if (this.checkoutStopped) {
+            return
+        }
+
         const ids: string[] = []
         if (this.elementIDs.error) {
             ids.push(this.elementIDs.error)
@@ -221,6 +233,10 @@ class StripeForm implements PaymentForm {
 
     private resetApplePayButtonState(delayMs = 0): void {
         const apply = () => {
+            // After invalid metadata the button stays in the error state: taps are ignored.
+            if (this.checkoutStopped) {
+                return
+            }
             if (this.buttonStateSetter) {
                 this.buttonStateSetter("ready")
             }
@@ -236,6 +252,13 @@ class StripeForm implements PaymentForm {
 
     private applyApplePayAvailability(stripeCanMakePayment: boolean): void {
         this.stripeCanMakePayment = stripeCanMakePayment
+
+        // canMakePayment can resolve after checkout was stopped on invalid metadata:
+        // do not report Apple Pay as available, the button must stay in the error state.
+        if (this.checkoutStopped) {
+            return
+        }
+
         const resolved = resolveApplePayStatus(stripeCanMakePayment)
         this.applePayStatus = resolved.status
         this.emitApplePayStatus(resolved.status, resolved.deviceSupported)
@@ -272,6 +295,11 @@ class StripeForm implements PaymentForm {
 
         this.applePayButtonHandler = () => {
             if (!this.isActive) {
+                return
+            }
+
+            // Keep the invalid-metadata message on screen and do not open the sheet.
+            if (this.checkoutStopped) {
                 return
             }
 
@@ -451,7 +479,22 @@ class StripeForm implements PaymentForm {
         }
         
         // Create customer
-        await this.createCustomer(options);
+        try {
+            await this.createCustomer(options);
+        } catch (error) {
+            if (isConfigurationError(error)) {
+                if (this.isActive) {
+                    this.stopCheckoutOnConfigurationError(error, "customer");
+                    // Bind the submit handler anyway: it ignores clicks once checkout is
+                    // stopped, and without it the <form> would submit natively.
+                    if (!options.applePay) {
+                        this.setupForm(options);
+                    }
+                }
+                return;
+            }
+            throw error;
+        }
         
         if (!this.isActive) return;
         
@@ -517,11 +560,8 @@ class StripeForm implements PaymentForm {
             user_id: this.user.id,
             customer_id: customerId,
             payment_method_id: paymentMethodId,
-            ...(this.subscriptionOptions?.trialDays && { trial_period_days: this.subscriptionOptions.trialDays }),
-            ...(this.subscriptionOptions?.couponId && { discount_id: this.subscriptionOptions.couponId }),
-            metadata: {
-                ...(amplitudeId && { amplitude_id: amplitudeId })
-            },
+            ...this.introOfferParams(),
+            metadata: buildStripeMetadata(this.formOptions.stripeMetadata?.subscription, amplitudeId),
         };
 
         try {
@@ -542,6 +582,20 @@ class StripeForm implements PaymentForm {
             throw new Error('Failed to create subscription due to network error');
         }
     }    
+
+    /**
+     * A trial offer carries its own prices: Stripe takes neither trial days nor a coupon next to it
+     */
+    private introOfferParams(): { trial_offer_id?: string, trial_period_days?: number, discount_id?: string } {
+        const options = this.subscriptionOptions;
+        if (options?.trialOfferId) {
+            return { trial_offer_id: options.trialOfferId };
+        }
+        return {
+            ...(options?.trialDays && { trial_period_days: options.trialDays }),
+            ...(options?.couponId && { discount_id: options.couponId }),
+        };
+    }
 
     private syncStripeClientSecretToBundle(): void {
         if (!this.productBundle || !this.customer?.client_secret) {
@@ -598,9 +652,7 @@ class StripeForm implements PaymentForm {
         
         const customerData: any = {
             user_id: this.user.id,
-            metadata: {
-                ...(amplitudeId && { amplitude_id: amplitudeId })
-            },
+            metadata: buildStripeMetadata(options.stripeMetadata?.customer, amplitudeId),
         };
         
         // Only include payment_methods if Apple Pay is not enabled
@@ -611,8 +663,16 @@ class StripeForm implements PaymentForm {
         // Create the promise and store it in FormBuilder before starting the API call
         const creationPromise = api.createCustomer(this.provider.id, customerData);
         this.formBuilder.setPendingCustomer(creationPromise);
-        
-        this.customer = await creationPromise;
+
+        try {
+            this.customer = await creationPromise;
+        } catch (error) {
+            // Do not leave a rejected promise behind: the next form would reuse it.
+            if (this.formBuilder.getPendingCustomer() === creationPromise) {
+                this.formBuilder.setPendingCustomer(null);
+            }
+            throw error;
+        }
 
         if (!this.customer) {
             logError('Failed to create customer for user', this.user.id);
@@ -649,13 +709,16 @@ class StripeForm implements PaymentForm {
      * wrong Stripe account and re-initialize checkout on a different account.
      * Does not replay the failed subscription request: the payment method is
      * bound to the original account, so the customer must authorize again.
+     * @returns "recovered" when checkout is ready on the fallback account,
+     *   "stopped" when checkout was stopped and the error is already shown,
+     *   "failed" when the caller should show its own error
      */
-    private async recoverFromUnprocessableSubscription(): Promise<boolean> {
+    private async recoverFromUnprocessableSubscription(): Promise<"recovered" | "stopped" | "failed"> {
         try {
             const nextProvider = this.formBuilder.switchToFallbackProvider();
             if (!nextProvider) {
                 logError("Subscription 422: no alternative Stripe account to switch to", true);
-                return false;
+                return "failed";
             }
 
             log("Subscription 422: switching Stripe account", this.provider.id, "->", nextProvider.id, nextProvider.identifier);
@@ -665,13 +728,13 @@ class StripeForm implements PaymentForm {
 
             const loaded = await this.reloadStripe();
             if (!loaded) {
-                return false;
+                return "failed";
             }
 
             await this.createCustomer(this.formOptions);
             if (!this.customer) {
                 logError("Failed to create customer on fallback Stripe account", true);
-                return false;
+                return "failed";
             }
 
             this.cleanupFormListeners();
@@ -689,11 +752,47 @@ class StripeForm implements PaymentForm {
                 this.setButtonState("ready");
             }
 
-            return true;
+            return "recovered";
         } catch (error) {
+            if (isConfigurationError(error)) {
+                this.stopCheckoutOnConfigurationError(error, "customer");
+                return "stopped";
+            }
             logError("Failed to recover from unprocessable subscription:", error, true);
-            return false;
+            return "failed";
         }
+    }
+
+    /**
+     * The backend rejected stripeMetadata (422 invalid_metadata) or the trial offer
+     * (422 invalid_trial_offer). Another Stripe account would reject it too, so stop
+     * checkout instead of switching accounts: give the reason to the integrator and a
+     * neutral message to the buyer.
+     */
+    private stopCheckoutOnConfigurationError(error: HttpError, request: "customer" | "subscription"): void {
+        const message = configurationErrorMessage(error);
+        const code = configurationErrorCode(error);
+        const source = code === INVALID_TRIAL_OFFER_CODE
+            ? "introductory_offer.stripe_trial_offer_id"
+            : `stripeMetadata.${request}`;
+
+        console.error(`[Apphud] ${source} was rejected by the server: ${message}`);
+        logError(`Invalid ${source}:`, message, true);
+
+        this.displayError(INVALID_METADATA_BUYER_MESSAGE);
+        // After the message: displayError and the button reset do nothing from now on.
+        this.checkoutStopped = true;
+
+        if (this.buttonStateSetter) {
+            this.buttonStateSetter("error");
+        } else if (this.submit) {
+            this.setButtonState("error");
+        }
+
+        this.formBuilder.emit("payment_failure", {
+            paymentProvider: "stripe",
+            event: { error, code, message }
+        });
     }
     
     /**
@@ -703,6 +802,10 @@ class StripeForm implements PaymentForm {
      */
     private initializeApplePay(options?: PaymentProviderFormOptions): void {
         if (!this.setupApplePayPaymentRequest(options)) {
+            // No price for the sheet: Apple Pay is unavailable, so Hide If Unavailable / onApplePayUnavailable
+            // can show card checkout. A tap on a button still on the page explains it.
+            this.bindApplePayButton(options ?? {})
+            this.applyApplePayAvailability(false)
             return
         }
 
@@ -730,6 +833,19 @@ class StripeForm implements PaymentForm {
             })
     }
 
+    /**
+     * The trial offer's price from the bundle's "new-price" macro, in minor units
+     */
+    private trialOfferPriceFromBundle(): number | undefined {
+        const properties = this.productBundle?.properties;
+        const priceString = properties ? getValueByPath(properties, "new-price") : null;
+        if (!priceString) {
+            return undefined;
+        }
+        const numericValue = parseFloat(priceString.replace(/[^0-9.]/g, ''));
+        return isNaN(numericValue) ? undefined : Math.round(numericValue * 100);
+    }
+
     private setupApplePayPaymentRequest(options?: PaymentProviderFormOptions): boolean {
         if (!this.stripe) {
             logError('Failed to initialize Apple Pay: Stripe not initialized', true);
@@ -746,6 +862,8 @@ class StripeForm implements PaymentForm {
         let currency = 'usd';
         let productName = 'Subscription';
         let originalAmount = 0;
+        // With a trial offer the regular price is only the "after the offer" line: the sheet can go without it
+        let hasRegularPrice = !!options?.applePayConfig?.staticPrice;
         
         // Check if static price is provided in options
         if (options?.applePayConfig?.staticPrice) {
@@ -755,14 +873,27 @@ class StripeForm implements PaymentForm {
             amount = staticPrice.amount || 0;
         }
         
+        // A trial offer charges its own price today, then the price it moves to
+        const trialOfferId = this.subscriptionOptions?.trialOfferId;
+
         // Get price from bundle if not using static price
         if (!options?.applePayConfig?.staticPrice && this.productBundle.properties) {
-            // Get the selected price macro from options, or use "new-price" as default
-            const priceMacro = options?.applePayConfig?.priceMacro || "new-price";
+            // The regular price: the developer's macro, else the first price macro the bundle has.
+            // "full-price" is always the regular price; "new-price" is the regular price without an introductory
+            // offer and what the offer charges with one ("old-price", a struck price, is never used).
+            const freeTrial = !trialOfferId && (this.subscriptionOptions?.trialDays ?? 0) > 0;
+            const priceMacros = options?.applePayConfig?.priceMacro
+                ? [options.applePayConfig.priceMacro]
+                : trialOfferId
+                    ? ["full-price"]
+                    : freeTrial
+                        ? ["full-price", "new-price"]
+                        : ["new-price", "full-price"];
+            const properties = this.productBundle.properties;
+            const priceMacro = priceMacros.find(macro => getValueByPath(properties, macro));
+            const priceString = priceMacro ? getValueByPath(properties, priceMacro) : null;
             
-            const priceString = getValueByPath(this.productBundle.properties, priceMacro);
-            
-            if (priceString) {
+            if (priceMacro && priceString) {
                 // Extract numeric value from price string
                 const numericValue = parseFloat(priceString.replace(/[^0-9.]/g, ''));
                 if (!isNaN(numericValue)) {
@@ -775,8 +906,11 @@ class StripeForm implements PaymentForm {
                 
                 // Extract currency from price string
                 currency = extractCurrencyFromPrice(priceString, 'usd');
+                hasRegularPrice = true;
+            } else if (trialOfferId) {
+                log(`No price found for macro ${priceMacros.join(", ")}: Apple Pay shows the trial offer's price only`);
             } else {
-                logError(`No price found for macro ${priceMacro} in bundle properties`, true);
+                logError(`No price found for macro ${priceMacros.join(", ")} in bundle properties`, true);
                 return false;
             }
         }
@@ -798,17 +932,43 @@ class StripeForm implements PaymentForm {
             productName = this.productBundle.name;
         }
         
+        // The trial offer's own price, due today: the developer's, else the "new-price" macro
+        let trialOfferAmount: number | undefined;
+        if (trialOfferId) {
+            trialOfferAmount = options?.applePayConfig?.trialOfferPrice?.amount ?? this.trialOfferPriceFromBundle();
+            if (trialOfferAmount === undefined) {
+                logError('Failed to initialize Apple Pay: no trial offer price (applePayConfig.trialOfferPrice or the "new-price" macro)', true);
+                return false;
+            }
+            if (!hasRegularPrice) {
+                // Without the regular price the currency comes from the offer's price
+                const offerPriceString = this.productBundle.properties
+                    ? getValueByPath(this.productBundle.properties, "new-price")
+                    : null;
+                if (!offerPriceString) {
+                    logError('Failed to initialize Apple Pay: no currency for the trial offer price (the "full-price" or "new-price" macro, or applePayConfig.staticPrice)', true);
+                    return false;
+                }
+                currency = extractCurrencyFromPrice(offerPriceString, 'usd');
+            }
+        }
+
         // Define payment request for Apple Pay
-        const hasFreeTrial = (this.subscriptionOptions?.trialDays ?? 0) > 0;
-        const totalAmount = hasFreeTrial ? 0 : amount;
-        const totalLabel = hasFreeTrial ? "Due today" : productName;
+        const hasFreeTrial = !trialOfferId && (this.subscriptionOptions?.trialDays ?? 0) > 0;
+        const hasTrialOffer = trialOfferAmount !== undefined;
+        const totalAmount = hasFreeTrial ? 0 : (hasTrialOffer ? trialOfferAmount as number : amount);
+        const totalLabel = hasFreeTrial || hasTrialOffer ? "Due today" : productName;
+        let displayItems: { label: string, amount: number }[] | undefined;
+        if (hasFreeTrial) {
+            displayItems = [{ label: `${productName} (after trial)`, amount: originalAmount }];
+        } else if (hasTrialOffer && hasRegularPrice) {
+            displayItems = [{ label: `${productName} (after the introductory offer)`, amount: originalAmount }];
+        }
 
         this.paymentRequest = this.stripe.paymentRequest({
             country: 'US',
             currency: currency,
-            displayItems: hasFreeTrial
-                ? [{ label: `${productName} (after trial)`, amount: originalAmount }]
-                : undefined,
+            displayItems,
             total: {
                 label: totalLabel,
                 amount: totalAmount,
@@ -829,6 +989,14 @@ class StripeForm implements PaymentForm {
                 if (!this.isActive) {
                     event.complete('fail');
                     log('Apple Pay paymentmethod ignored: form was cancelled');
+                    return;
+                }
+
+                // The sheet was opened before stripeMetadata was rejected:
+                // the error is already shown and reported.
+                if (this.checkoutStopped) {
+                    event.complete('fail');
+                    log('Apple Pay paymentmethod ignored: checkout stopped on invalid metadata');
                     return;
                 }
 
@@ -856,12 +1024,8 @@ class StripeForm implements PaymentForm {
                     // Reset button state on failure
                     if (this.buttonStateSetter) {
                         this.buttonStateSetter("error");
-                        // Return to ready state after a short delay
-                        setTimeout(() => {
-                            if (this.buttonStateSetter) {
-                                this.buttonStateSetter("ready");
-                            }
-                        }, 1500);
+                        // Return to ready state after a short delay (not once checkout is stopped)
+                        this.resetApplePayButtonState(1500);
                     }
                     return;
                 }
@@ -882,12 +1046,8 @@ class StripeForm implements PaymentForm {
                         // Reset button state on 3DS verification failure
                         if (this.buttonStateSetter) {
                             this.buttonStateSetter("error");
-                            // Return to ready state after a short delay
-                            setTimeout(() => {
-                                if (this.buttonStateSetter) {
-                                    this.buttonStateSetter("ready");
-                                }
-                            }, 1500);
+                            // Return to ready state after a short delay (not once checkout is stopped)
+                            this.resetApplePayButtonState(1500);
                         }
                         
                         this.formBuilder.emit("payment_failure", {
@@ -906,11 +1066,19 @@ class StripeForm implements PaymentForm {
             } catch (error) {
                 event.complete('fail');
 
+                if (isConfigurationError(error)) {
+                    this.stopCheckoutOnConfigurationError(error, "subscription");
+                    return;
+                }
+
                 if (isUnprocessableEntityError(error)) {
                     logError("Apple Pay - Subscription 422, switching Stripe account:", error.message, true);
-                    const recovered = await this.recoverFromUnprocessableSubscription();
-                    if (recovered) {
+                    const recovery = await this.recoverFromUnprocessableSubscription();
+                    if (recovery === "recovered") {
                         log("Apple Pay ready on fallback Stripe account. Customer must authorize again.");
+                        return;
+                    }
+                    if (recovery === "stopped") {
                         return;
                     }
                 }
@@ -921,12 +1089,8 @@ class StripeForm implements PaymentForm {
                 // Reset button state on error
                 if (this.buttonStateSetter) {
                     this.buttonStateSetter("error");
-                    // Return to ready state after a short delay
-                    setTimeout(() => {
-                        if (this.buttonStateSetter) {
-                            this.buttonStateSetter("ready");
-                        }
-                    }, 1500);
+                    // Return to ready state after a short delay (not once checkout is stopped)
+                    this.resetApplePayButtonState(1500);
                 }
                 
                 this.formBuilder.emit("payment_failure", {
@@ -1040,7 +1204,8 @@ class StripeForm implements PaymentForm {
         // Event listener for change events
         paymentElement.on('change', (event: StripePaymentElementChangeEvent) => {
             const displayError = document.querySelector(`#${this.elementIDs.error}`)
-            if (displayError) {
+            // Keep the invalid-metadata message while the buyer edits the card.
+            if (displayError && !this.checkoutStopped) {
                 // Clear any previous error messages when the form is valid
                 if (event.complete) {
                     displayError.textContent = "";
@@ -1079,6 +1244,11 @@ class StripeForm implements PaymentForm {
         
         this.submitHandler = async (event) => {
             event.preventDefault()
+
+            if (this.checkoutStopped) {
+                return
+            }
+
             this.setButtonState("processing")
 
             const submitTimeout = window.setTimeout(() => {
@@ -1151,13 +1321,23 @@ class StripeForm implements PaymentForm {
                     paymentMethodId
                 );
             } catch (error) {
+                if (isConfigurationError(error)) {
+                    clearSubmitTimeout()
+                    this.stopCheckoutOnConfigurationError(error, "subscription")
+                    return
+                }
+
                 if (isUnprocessableEntityError(error)) {
                     logError("Subscription 422, switching Stripe account:", error.message)
-                    const recovered = await this.recoverFromUnprocessableSubscription();
-                    if (recovered) {
+                    const recovery = await this.recoverFromUnprocessableSubscription();
+                    if (recovery === "recovered") {
                         clearSubmitTimeout()
                         this.displayError("Please try again.")
                         this.setButtonState("ready")
+                        return
+                    }
+                    if (recovery === "stopped") {
+                        clearSubmitTimeout()
                         return
                     }
                 }

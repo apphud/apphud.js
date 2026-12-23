@@ -111,6 +111,7 @@ class PaddleForm implements PaymentForm {
                 locale: this.user.locale || "en",
                 displayMode,
                 theme: settings.theme || "light",
+                ...(typeof settings.showAddTaxId === "boolean" && { showAddTaxId: settings.showAddTaxId }),
                 variant: settings.variant as Variant,
                 frameTarget,
                 frameInitialHeight: displayMode === "inline"

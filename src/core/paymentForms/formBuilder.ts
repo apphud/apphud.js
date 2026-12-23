@@ -88,7 +88,8 @@ class FormBuilder implements PaymentFormBuilder {
                 subscriptionOptions = introOffer ? {
                     trialDays: introOffer.stripe_free_trial_days ? 
                         parseInt(introOffer.stripe_free_trial_days) : undefined,
-                    couponId: introOffer.stripe_coupon_id
+                    couponId: introOffer.stripe_coupon_id,
+                    trialOfferId: introOffer.stripe_trial_offer_id
                 } : undefined;
                 
                 form = new StripeForm(this.user, this.provider, this, this.sharedCustomer)

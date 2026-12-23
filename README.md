@@ -43,6 +43,20 @@ await apphud.init({
 **Parameters:**
 - `apiKey`: Your Apphud API key.
 - `debug`: Enables logging for debugging purposes.
+- `disableFacebookExternalId` (optional, default `false`): Do not pass `external_id` to the Meta pixel. See [Meta Pixel](#meta-pixel).
+- `facebookExternalIdAfterUpdateUserID` (optional, default `false`): Pass `external_id` to the Meta pixel only after [`updateUserID`](#update-user-id). See [Meta Pixel](#meta-pixel).
+
+### Meta Pixel
+
+If the page has the Meta pixel, the SDK passes `sha256(userID)` as `external_id` through Advanced Matching: it calls `fbq('init', pixelId, { external_id })` for the pixel that the page already initialized. The Conversions API sends the same value, so browser and server events match the same user.
+
+- The SDK does this only if the pixel has no user data yet. The pixel accepts user data once per page load, so if the page passes its own user data (`em`, `external_id` and so on) in its `fbq('init')`, the SDK does nothing.
+- If the page passes its own user data **later**, with a second `fbq('init')` after the SDK has started, set `disableFacebookExternalId: true`. Otherwise the pixel rejects the page's call as "Duplicate Pixel ID".
+- Events sent before the SDK starts (such as the `PageView` of the pixel base code) have no `external_id`.
+- `Purchase` and `StartTrial` events have `eventID` equal to the transaction ID, the same `event_id` that the Conversions API uses, so Meta deduplicates them.
+- The SDK no longer sends the `ApphudInit` custom event.
+- After [`updateUserID`](#update-user-id) the SDK passes `sha256(new user ID)`. The pixel keeps the first `external_id` of the page, so if it already has the anonymous one, the new value applies from the next page load.
+- If visitors log in before they pay and the funnel continues without a page reload, set `facebookExternalIdAfterUpdateUserID: true`. Anonymous visitors then get no `external_id`, and `updateUserID` sets the first one on the page, so later events, including `Purchase`, have `sha256(user ID)`.
 
 ---
 
@@ -86,6 +100,23 @@ saveEmailButton.addEventListener('click', async () => {
   await apphud.setEmail(emailInput.value);
 });
 ```
+
+### Update User ID
+
+When a visitor logs in, call `updateUserID` with your own user ID. Then the mobile SDK can call `updateUserID` with the same ID, and the app finds the web purchase.
+
+```javascript
+await apphud.updateUserID(myUser.id);
+```
+
+- The SDK keeps the device ID and saves the customer with the new user ID. If no customer has this user ID yet, Apphud renames the current customer: attribution, email and purchases stay on it.
+- If the visitor already has a user ID from an earlier `updateUserID` call (another account logs in in the same browser), the SDK starts a new device ID, so the other account's customer is not renamed.
+- Await `updateUserID` before other SDK calls (`paymentForm`, `setEmail`, `track`) and before you leave the page (`location.href = ...`). Calls made while the request is in flight are not guaranteed to wait for it, and leaving the page cancels it.
+- Call `paymentForm()` after `updateUserID`, so the purchase goes to the customer with the new user ID. If the customer changes (a customer with this user ID already existed), forms shown earlier are closed: call `paymentForm()` again.
+- A user ID from the URL (`?user_id=`) counts as a known user: a later `updateUserID` with another ID does not rename that user's customer.
+- The promise does not reject. If the request fails, the new user ID is saved in the cookie and the SDK sends it on the next start.
+- The user ID and device ID are saved in separate cookies for production and for `debug: true`. Start the SDK with the same `debug` value on every page of the funnel, including OAuth callback pages.
+- `reset()` deletes the user ID and the device ID: the next `init()` starts a new anonymous visitor. SDK calls made after `reset()` wait for that `init()`.
 
 ---
 
@@ -140,6 +171,8 @@ Call `apphud.paymentForm()` only in response to a user action, such as submittin
 
 `paymentForm()` creates the Apphud subscription/transaction first, then opens Paddle Checkout with the returned `transactionId`. Therefore, `POST /subscriptions` before the Paddle modal is expected after a purchase click, but must not happen on page load.
 
+To hide “Add VAT number”, pass `paddleSettings: { showAddTaxId: false }` to `apphud.paymentForm()`. Omit this option to keep your Paddle checkout defaults. [Paddle ignores this setting for express checkout](https://developer.paddle.com/paddle-js/methods/paddle-checkout-open/).
+
 ### Example:
 HTML
 ```html
@@ -176,6 +209,49 @@ Use the same form markup (`apphud-payment-form`, `payment-element`, `submit`, `e
 - `paymentProvider`: Payment provider to use (`"stripe"` or `"paddle"`).
 - `successUrl`: Redirect URL after successful payment.
 - `failureUrl`: Redirect URL after payment failure.
+- `stripeMetadata` *(Stripe only)*: Custom metadata for Stripe objects, for example to find the user from your own Stripe webhooks.
+  - `customer`: sent to the Stripe Customer.
+  - `subscription`: sent to the Stripe Subscription for a recurring price, or to the Invoice for a one-time price.
+
+#### Stripe metadata
+
+```js
+apphud.paymentForm({
+  paymentProvider: "stripe",
+  stripeMetadata: {
+    customer: { userId: me.id },
+    subscription: { user: me.id, type: "self" },
+  },
+});
+```
+
+Rules:
+- Each object must be flat. Numbers and booleans are converted to strings.
+- `null`, `undefined`, `NaN`, `Infinity`, empty strings, nested objects and arrays are dropped silently.
+- Keys that start with `apphud_` are reserved. The SDK drops them and writes a warning to the console.
+- When Amplitude is on the page, the SDK adds `amplitude_id`. It replaces an `amplitude_id` key of your own.
+
+Limits (checked by the server):
+- At most 40 keys per object, `amplitude_id` included.
+- Keys: 1 to 40 characters, without `[` or `]`. Some key names are reserved (for example `hash`, `to_hash`, `send`).
+- Values: up to 500 characters (`amplitude_id`: up to 100).
+
+**Rejected metadata.** If the metadata breaks a limit, the server rejects it (HTTP 422 with code `invalid_metadata`) and checkout stops. The SDK does not switch to another Stripe account, because it would reject the same metadata. Instead it:
+- writes the reason to the console, for example `metadata: key is reserved: hash`;
+- emits `payment_failure` with `{ error, code: "invalid_metadata", message }`;
+- shows the buyer "Payment could not be processed. Please contact support." and keeps this message on the form;
+- calls `buttonStateSetter("error")` if you passed one; otherwise disables the pay button of a card form;
+- ignores further clicks on the pay button and the Apple Pay button of that form.
+
+```js
+apphud.on("payment_failure", ({ event }) => {
+  if (event?.code === "invalid_metadata") {
+    console.error("Fix stripeMetadata:", event.message);
+  }
+});
+```
+
+**Limitation:** The SDK sends `stripeMetadata.customer` when the form is shown. On one page the Stripe Customer is requested once, by the form that is shown first, and reused by all payment forms. Pass the same `stripeMetadata.customer` to every `paymentForm()` call on the page, and know it before the first call: later changes on the same page are not sent. On a later page load the SDK sends it again, and the server merges it into the existing Stripe Customer: changed values are updated, keys you no longer pass stay on the customer. Use the same key names in every session, because Stripe allows at most 50 keys per object; if a merge fails, the purchase continues and the customer keeps its old keys. `stripeMetadata.subscription` is read when the subscription is created, so the latest value is used.
 
 ---
 
