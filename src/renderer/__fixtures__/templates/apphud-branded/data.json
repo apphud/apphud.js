@@ -1,0 +1,243 @@
+{
+  "header": {
+    "app_icon": "",
+    "eyebrow": {
+      "en": "Apphud Premium",
+      "ru": "Apphud Premium"
+    },
+    "title": {
+      "en": "Grow your subscription revenue",
+      "ru": "Растите выручку от подписок"
+    },
+    "subtitle": {
+      "en": "Analytics, paywall experiments and integrations — all in one place.",
+      "ru": "Аналитика, эксперименты с пейволами и интеграции — всё в одном месте."
+    }
+  },
+  "features": [
+    {
+      "icon": "",
+      "title": {
+        "en": "Real-time revenue analytics",
+        "ru": "Аналитика выручки в реальном времени"
+      },
+      "text": {
+        "en": "",
+        "ru": ""
+      }
+    },
+    {
+      "icon": "",
+      "title": {
+        "en": "A/B tests for paywalls & prices",
+        "ru": "A/B-тесты пейволов и цен"
+      },
+      "text": {
+        "en": "",
+        "ru": ""
+      }
+    },
+    {
+      "icon": "",
+      "title": {
+        "en": "30+ integrations out of the box",
+        "ru": "30+ интеграций из коробки"
+      },
+      "text": {
+        "en": "",
+        "ru": ""
+      }
+    },
+    {
+      "icon": "",
+      "title": {
+        "en": "Priority support from our team",
+        "ru": "Приоритетная поддержка"
+      },
+      "text": {
+        "en": "",
+        "ru": ""
+      }
+    }
+  ],
+  "plans": [
+    {
+      "product": {
+        "bundle_id": ""
+      },
+      "title": {
+        "en": "Yearly",
+        "ru": "Годовой"
+      },
+      "trial": {
+        "en": "{% if product.intro_units_count %}{{ product.intro_units_count }} days free{% endif %}",
+        "ru": "{% if product.intro_units_count %}{{ product.intro_units_count }} дн. бесплатно{% endif %}"
+      },
+      "price": {
+        "en": "{{ product.formatted_price }} / {{ product.duration_noun }}",
+        "ru": "{{ product.formatted_price }} / {{ product.duration_noun }}"
+      },
+      "unit_price": {
+        "en": "{{ product.formatted_weekly_price }}",
+        "ru": "{{ product.formatted_weekly_price }}"
+      },
+      "unit_label": {
+        "en": "per week",
+        "ru": "в неделю"
+      },
+      "badge": {
+        "en": "SAVE 58%",
+        "ru": "−58%"
+      },
+      "summary": {
+        "en": "{% if product.intro_units_count %}Free until {{ today | add_days: product.intro_units_count }}, then {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Cancel anytime.",
+        "ru": "{% if product.intro_units_count %}Бесплатно до {{ today | add_days: product.intro_units_count }}, затем {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Отмена в любой момент."
+      },
+      "cta": {
+        "en": "{% if product.intro_units_count %}Start free trial{% else %}Subscribe for {{ product.formatted_price }}{% endif %}",
+        "ru": "{% if product.intro_units_count %}Попробовать бесплатно{% else %}Оформить за {{ product.formatted_price }}{% endif %}"
+      }
+    },
+    {
+      "product": {
+        "bundle_id": ""
+      },
+      "title": {
+        "en": "Monthly",
+        "ru": "Месячный"
+      },
+      "trial": {
+        "en": "{% if product.intro_units_count %}{{ product.intro_units_count }} days free{% endif %}",
+        "ru": "{% if product.intro_units_count %}{{ product.intro_units_count }} дн. бесплатно{% endif %}"
+      },
+      "price": {
+        "en": "{{ product.formatted_price }} / {{ product.duration_noun }}",
+        "ru": "{{ product.formatted_price }} / {{ product.duration_noun }}"
+      },
+      "unit_price": {
+        "en": "{{ product.formatted_weekly_price }}",
+        "ru": "{{ product.formatted_weekly_price }}"
+      },
+      "unit_label": {
+        "en": "per week",
+        "ru": "в неделю"
+      },
+      "badge": {
+        "en": "",
+        "ru": ""
+      },
+      "summary": {
+        "en": "{% if product.intro_units_count %}Free until {{ today | add_days: product.intro_units_count }}, then {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Cancel anytime.",
+        "ru": "{% if product.intro_units_count %}Бесплатно до {{ today | add_days: product.intro_units_count }}, затем {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Отмена в любой момент."
+      },
+      "cta": {
+        "en": "{% if product.intro_units_count %}Start free trial{% else %}Subscribe for {{ product.formatted_price }}{% endif %}",
+        "ru": "{% if product.intro_units_count %}Попробовать бесплатно{% else %}Оформить за {{ product.formatted_price }}{% endif %}"
+      }
+    }
+  ],
+  "plans_settings": {
+    "default_plan": 1
+  },
+  "trust": {
+    "text": {
+      "en": "Secured by Stripe · Cancel anytime",
+      "ru": "Защищено Stripe · Отмена в любой момент"
+    }
+  },
+  "theme": {
+    "font": "Inter",
+    "radius": 18
+  },
+  "colors": {
+    "background": "#05080F",
+    "surface": "rgba(255, 255, 255, 0.05)",
+    "text": "#FFFFFF",
+    "accent": "#0084FF",
+    "on_accent": "#FFFFFF",
+    "badge": "#20BF55"
+  },
+  "success_page": {
+    "title": {
+      "en": "Welcome to Premium!",
+      "ru": "Добро пожаловать в Premium!"
+    },
+    "subtitle": {
+      "en": "Your subscription is active.",
+      "ru": "Подписка активна."
+    },
+    "button": {
+      "en": "Back to the app",
+      "ru": "Вернуться в приложение"
+    },
+    "no_return_text": {
+      "en": "Go back to the app to start using your subscription.",
+      "ru": "Вернитесь в приложение, чтобы начать пользоваться подпиской."
+    }
+  },
+  "legal": {
+    "text": {
+      "en": "Your subscription renews automatically at the price shown until you cancel. You can cancel anytime at least 24 hours before the next billing date.",
+      "ru": "Подписка продлевается автоматически по указанной цене, пока вы её не отмените. Отменить можно в любой момент, не позднее чем за 24 часа до следующего списания."
+    },
+    "terms_title": {
+      "en": "Terms of Use",
+      "ru": "Условия использования"
+    },
+    "terms_url": "https://apphud.com/terms",
+    "privacy_title": {
+      "en": "Privacy Policy",
+      "ru": "Политика конфиденциальности"
+    },
+    "privacy_url": "https://apphud.com/privacy"
+  },
+  "payment": {
+    "layout": "wallet_card_inline",
+    "card_link": {
+      "en": "Pay with card",
+      "ru": "Оплатить картой"
+    },
+    "divider": {
+      "en": "or",
+      "ru": "или"
+    },
+    "provider_stripe": {
+      "en": "Card",
+      "ru": "Карта"
+    },
+    "provider_paddle": {
+      "en": "Other methods",
+      "ru": "Другие способы"
+    },
+    "email_placeholder": {
+      "en": "Email",
+      "ru": "Эл. почта"
+    },
+    "processing": {
+      "en": "Processing…",
+      "ru": "Оплачиваем…"
+    }
+  },
+  "errors": {
+    "incomplete": {
+      "en": "Enter your full card details.",
+      "ru": "Заполните данные карты полностью."
+    },
+    "declined": {
+      "en": "Your card was declined. Try another card.",
+      "ru": "Карта отклонена. Попробуйте другую карту."
+    },
+    "generic": {
+      "en": "Something went wrong. Please try again.",
+      "ru": "Что-то пошло не так. Попробуйте ещё раз."
+    },
+    "email": {
+      "en": "Enter a valid email.",
+      "ru": "Введите корректный email."
+    },
+    "reload": {
+      "en": "Payment settings have changed. Reload the page.",
+      "ru": "Настройки оплаты изменились. Перезагрузите страницу."
+    }
+  }
+}

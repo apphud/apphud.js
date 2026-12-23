@@ -1,0 +1,375 @@
+[
+  {
+    "name": "Header",
+    "slug": "header",
+    "fields": [
+      {
+        "id": "app_icon",
+        "type": "image",
+        "label": "App icon",
+        "default": ""
+      },
+      {
+        "id": "eyebrow",
+        "type": "text",
+        "label": "Eyebrow",
+        "default": "Apphud Premium"
+      },
+      {
+        "id": "title",
+        "type": "textarea",
+        "label": "Title",
+        "default": "Grow your subscription revenue"
+      },
+      {
+        "id": "subtitle",
+        "type": "textarea",
+        "label": "Subtitle",
+        "default": "Analytics, paywall experiments and integrations — all in one place."
+      }
+    ]
+  },
+  {
+    "name": "Features",
+    "slug": "features",
+    "collection": true,
+    "fields": [
+      {
+        "id": "icon",
+        "type": "image",
+        "label": "Icon",
+        "default": ""
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Real-time revenue analytics"
+      },
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Text",
+        "default": ""
+      }
+    ]
+  },
+  {
+    "name": "Plans",
+    "slug": "plans",
+    "collection": true,
+    "fields": [
+      {
+        "id": "product",
+        "type": "web_product",
+        "label": "Product",
+        "default": {
+          "bundle_id": ""
+        }
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Yearly"
+      },
+      {
+        "id": "trial",
+        "type": "text",
+        "label": "Trial",
+        "default": "{% if product.intro_units_count %}{{ product.intro_units_count }} days free{% endif %}"
+      },
+      {
+        "id": "price",
+        "type": "text",
+        "label": "Price",
+        "info": "Rendered from the plan's product bundle; typed by hand it can drift from the checkout price.",
+        "default": "{{ product.formatted_price }} / {{ product.duration_noun }}"
+      },
+      {
+        "id": "unit_price",
+        "type": "text",
+        "label": "Unit price",
+        "info": "Rendered from the plan's product bundle; typed by hand it can drift from the checkout price.",
+        "default": "{{ product.formatted_weekly_price }}"
+      },
+      {
+        "id": "unit_label",
+        "type": "text",
+        "label": "Unit label",
+        "default": "per week"
+      },
+      {
+        "id": "badge",
+        "type": "text",
+        "label": "Badge",
+        "default": "SAVE 58%"
+      },
+      {
+        "id": "summary",
+        "type": "textarea",
+        "label": "Summary",
+        "default": "{% if product.intro_units_count %}Free until {{ today | add_days: product.intro_units_count }}, then {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Cancel anytime."
+      },
+      {
+        "id": "cta",
+        "type": "text",
+        "label": "Button",
+        "default": "{% if product.intro_units_count %}Start free trial{% else %}Subscribe for {{ product.formatted_price }}{% endif %}"
+      }
+    ]
+  },
+  {
+    "name": "Plan settings",
+    "slug": "plans_settings",
+    "fields": [
+      {
+        "id": "default_plan",
+        "type": "number",
+        "label": "Default plan",
+        "default": 1
+      }
+    ]
+  },
+  {
+    "name": "Trust line",
+    "slug": "trust",
+    "fields": [
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Text",
+        "default": "Secured by Stripe · Cancel anytime"
+      }
+    ]
+  },
+  {
+    "name": "Theme",
+    "slug": "theme",
+    "fields": [
+      {
+        "id": "font",
+        "type": "font",
+        "label": "Font",
+        "default": "Inter"
+      },
+      {
+        "id": "radius",
+        "type": "number",
+        "label": "Radius",
+        "default": 18
+      }
+    ]
+  },
+  {
+    "name": "Colors",
+    "slug": "colors",
+    "fields": [
+      {
+        "id": "background",
+        "type": "color",
+        "label": "Background",
+        "default": "#05080F"
+      },
+      {
+        "id": "surface",
+        "type": "color",
+        "label": "Surface",
+        "default": "rgba(255, 255, 255, 0.05)"
+      },
+      {
+        "id": "text",
+        "type": "color",
+        "label": "Text",
+        "default": "#FFFFFF"
+      },
+      {
+        "id": "accent",
+        "type": "color",
+        "label": "Accent",
+        "default": "#0084FF"
+      },
+      {
+        "id": "on_accent",
+        "type": "color",
+        "label": "On accent",
+        "default": "#FFFFFF"
+      },
+      {
+        "id": "badge",
+        "type": "color",
+        "label": "Badge",
+        "default": "#20BF55"
+      }
+    ]
+  },
+  {
+    "name": "Payment",
+    "slug": "payment",
+    "fields": [
+      {
+        "id": "layout",
+        "type": "select",
+        "label": "Payment layout",
+        "info": "Without Apple Pay or Google Pay on the buyer's device, every layout shows the card form.",
+        "options": [
+          {
+            "name": "All in one",
+            "value": "wallet_card_inline"
+          },
+          {
+            "name": "Wallet only",
+            "value": "wallet"
+          },
+          {
+            "name": "Wallet + card link",
+            "value": "wallet_card_link"
+          },
+          {
+            "name": "Wallet + card on tap",
+            "value": "wallet_card_on_tap"
+          }
+        ],
+        "default": "wallet_card_inline"
+      },
+      {
+        "id": "card_link",
+        "type": "text",
+        "label": "Card link",
+        "default": "Pay with card"
+      },
+      {
+        "id": "divider",
+        "type": "text",
+        "label": "Divider",
+        "default": "or"
+      },
+      {
+        "id": "provider_stripe",
+        "type": "text",
+        "label": "Stripe option",
+        "default": "Card"
+      },
+      {
+        "id": "provider_paddle",
+        "type": "text",
+        "label": "Paddle option",
+        "default": "Other methods"
+      },
+      {
+        "id": "email_placeholder",
+        "type": "text",
+        "label": "Email placeholder",
+        "default": "Email"
+      },
+      {
+        "id": "processing",
+        "type": "text",
+        "label": "Processing",
+        "default": "Processing…"
+      }
+    ]
+  },
+  {
+    "name": "Errors",
+    "slug": "errors",
+    "fields": [
+      {
+        "id": "incomplete",
+        "type": "text",
+        "label": "Incomplete card",
+        "default": "Enter your full card details."
+      },
+      {
+        "id": "declined",
+        "type": "text",
+        "label": "Declined",
+        "default": "Your card was declined. Try another card."
+      },
+      {
+        "id": "generic",
+        "type": "text",
+        "label": "Generic",
+        "default": "Something went wrong. Please try again."
+      },
+      {
+        "id": "email",
+        "type": "text",
+        "label": "Invalid email",
+        "default": "Enter a valid email."
+      },
+      {
+        "id": "reload",
+        "type": "text",
+        "label": "Reload the page",
+        "default": "Payment settings have changed. Reload the page."
+      }
+    ]
+  },
+  {
+    "name": "Success page",
+    "slug": "success_page",
+    "fields": [
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Welcome to Premium!"
+      },
+      {
+        "id": "subtitle",
+        "type": "textarea",
+        "label": "Subtitle",
+        "default": "Your subscription is active."
+      },
+      {
+        "id": "button",
+        "type": "text",
+        "label": "Return button",
+        "default": "Back to the app"
+      },
+      {
+        "id": "no_return_text",
+        "type": "textarea",
+        "label": "Text without a return link",
+        "default": "Go back to the app to start using your subscription."
+      }
+    ]
+  },
+  {
+    "name": "Legal and links",
+    "slug": "legal",
+    "fields": [
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Legal text",
+        "default": "Your subscription renews automatically at the price shown until you cancel. You can cancel anytime at least 24 hours before the next billing date."
+      },
+      {
+        "id": "terms_title",
+        "type": "text",
+        "label": "Terms title",
+        "default": "Terms of Use"
+      },
+      {
+        "id": "terms_url",
+        "type": "url",
+        "label": "Terms URL",
+        "default": "https://apphud.com/terms"
+      },
+      {
+        "id": "privacy_title",
+        "type": "text",
+        "label": "Privacy title",
+        "default": "Privacy Policy"
+      },
+      {
+        "id": "privacy_url",
+        "type": "url",
+        "label": "Privacy URL",
+        "default": "https://apphud.com/privacy"
+      }
+    ]
+  }
+]

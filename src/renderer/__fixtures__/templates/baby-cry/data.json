@@ -1,0 +1,173 @@
+{
+  "header": {
+    "app_icon": "https://framerusercontent.com/images/FaKbf5ahFHSx51du4GFfGSiJKow.jpg?width=128&height=128",
+    "brand": {
+      "en": "AYA — AI Baby Assistant",
+      "ru": "AYA — AI-ассистент для малыша"
+    },
+    "title": {
+      "en": "Select your payment method",
+      "ru": "Выберите способ оплаты"
+    }
+  },
+  "plans": [
+    {
+      "product": {
+        "bundle_id": ""
+      },
+      "title": {
+        "en": "Yearly plan",
+        "ru": "Годовой план"
+      },
+      "badge": {
+        "en": "−50%",
+        "ru": "−50%"
+      },
+      "offer_title": {
+        "en": "Personalized Plan",
+        "ru": "Персональный план"
+      },
+      "price": {
+        "en": "{{ product.formatted_price }}",
+        "ru": "{{ product.formatted_price }}"
+      },
+      "discount_title": {
+        "en": "Introductory offer discount",
+        "ru": "Скидка на первый период"
+      },
+      "discount": {
+        "en": "−$30.00",
+        "ru": "−30,00 $"
+      },
+      "old_price": {
+        "en": "{{ product.formatted_price }}",
+        "ru": "{{ product.formatted_price }}"
+      },
+      "total": {
+        "en": "$29.99",
+        "ru": "29,99 $"
+      },
+      "summary": {
+        "en": "$29.99 for the first year, then {{ product.formatted_price }} / {{ product.duration_noun }}. Cancel anytime.",
+        "ru": "29,99 $ за первый год, затем {{ product.formatted_price }} / {{ product.duration_noun }}. Отмена в любой момент."
+      },
+      "cta": {
+        "en": "Get my plan",
+        "ru": "Получить план"
+      }
+    }
+  ],
+  "plans_settings": {
+    "default_plan": 1
+  },
+  "offer": {
+    "image": "https://framerusercontent.com/images/cFUazfHAFg97qEbdFaQtoXsvzFI.jpg?width=780&height=510",
+    "total_title": {
+      "en": "Total",
+      "ru": "Итого"
+    }
+  },
+  "trust": {
+    "text": {
+      "en": "All transactions are fully protected with advanced encryption and PCI-DSS compliant processing, ensuring your personal and payment information remains secure throughout your purchase.",
+      "ru": "Все платежи защищены современным шифрованием и обрабатываются по стандарту PCI-DSS — ваши личные и платёжные данные в безопасности на всех этапах покупки."
+    }
+  },
+  "theme": {
+    "font": "Inter",
+    "heading_font": "Manrope",
+    "radius": 12
+  },
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "text": "#101828",
+    "accent": "#8955FF",
+    "button": "#344054",
+    "on_button": "#FFFFFF",
+    "price_new": "#F2303F"
+  },
+  "success_page": {
+    "title": {
+      "en": "You're all set!",
+      "ru": "Всё готово!"
+    },
+    "subtitle": {
+      "en": "Your subscription is active.",
+      "ru": "Подписка активна."
+    },
+    "button": {
+      "en": "Back to the app",
+      "ru": "Вернуться в приложение"
+    },
+    "no_return_text": {
+      "en": "Go back to the app to start using your subscription.",
+      "ru": "Вернитесь в приложение, чтобы начать пользоваться подпиской."
+    }
+  },
+  "legal": {
+    "text": {
+      "en": "",
+      "ru": ""
+    },
+    "terms_title": {
+      "en": "Terms of Use",
+      "ru": "Условия использования"
+    },
+    "terms_url": "https://web.cryanalyzer.com/terms",
+    "privacy_title": {
+      "en": "Privacy Policy",
+      "ru": "Политика конфиденциальности"
+    },
+    "privacy_url": "https://web.cryanalyzer.com/privacy"
+  },
+  "payment": {
+    "layout": "wallet_card_inline",
+    "card_link": {
+      "en": "Pay with card",
+      "ru": "Оплатить картой"
+    },
+    "divider": {
+      "en": "or",
+      "ru": "или"
+    },
+    "provider_stripe": {
+      "en": "Card",
+      "ru": "Карта"
+    },
+    "provider_paddle": {
+      "en": "Other methods",
+      "ru": "Другие способы"
+    },
+    "email_placeholder": {
+      "en": "Email",
+      "ru": "Эл. почта"
+    },
+    "processing": {
+      "en": "Processing…",
+      "ru": "Оплачиваем…"
+    }
+  },
+  "errors": {
+    "incomplete": {
+      "en": "Enter your full card details.",
+      "ru": "Заполните данные карты полностью."
+    },
+    "declined": {
+      "en": "Your card was declined. Try another card.",
+      "ru": "Карта отклонена. Попробуйте другую карту."
+    },
+    "generic": {
+      "en": "Something went wrong. Please try again.",
+      "ru": "Что-то пошло не так. Попробуйте ещё раз."
+    },
+    "email": {
+      "en": "Enter a valid email.",
+      "ru": "Введите корректный email."
+    },
+    "reload": {
+      "en": "Payment settings have changed. Reload the page.",
+      "ru": "Настройки оплаты изменились. Перезагрузите страницу."
+    }
+  }
+}

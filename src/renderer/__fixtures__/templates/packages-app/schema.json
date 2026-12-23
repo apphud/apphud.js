@@ -1,0 +1,485 @@
+[
+  {
+    "name": "Timer",
+    "slug": "timer",
+    "fields": [
+      {
+        "id": "minutes",
+        "type": "number",
+        "label": "Minutes",
+        "default": 10
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Offer expires in:"
+      },
+      {
+        "id": "button",
+        "type": "text",
+        "label": "Button",
+        "default": "Get My Plan"
+      }
+    ]
+  },
+  {
+    "name": "Header",
+    "slug": "header",
+    "fields": [
+      {
+        "id": "app_icon",
+        "type": "image",
+        "label": "App icon",
+        "default": "https://framerusercontent.com/images/0uXeEmqFluqVy1t46YX5NfBHS0U.svg"
+      },
+      {
+        "id": "brand",
+        "type": "text",
+        "label": "Brand",
+        "default": "Packy"
+      },
+      {
+        "id": "chip",
+        "type": "text",
+        "label": "Chip",
+        "default": "PRO"
+      },
+      {
+        "id": "title",
+        "type": "textarea",
+        "label": "Title",
+        "default": "Unlock unlimited tracking"
+      },
+      {
+        "id": "subtitle",
+        "type": "textarea",
+        "label": "Subtitle",
+        "default": "50% OFF today"
+      }
+    ]
+  },
+  {
+    "name": "Features",
+    "slug": "features",
+    "collection": true,
+    "fields": [
+      {
+        "id": "icon",
+        "type": "image",
+        "label": "Icon",
+        "default": ""
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Unlimited package tracking"
+      }
+    ]
+  },
+  {
+    "name": "Plans",
+    "slug": "plans",
+    "collection": true,
+    "fields": [
+      {
+        "id": "product",
+        "type": "web_product",
+        "label": "Product",
+        "default": {
+          "bundle_id": ""
+        }
+      },
+      {
+        "id": "trial",
+        "type": "text",
+        "label": "Trial",
+        "default": "{% if product.intro_units_count %}{{ product.intro_units_count }}-Day Free Trial{% endif %}"
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Packy Pro Weekly"
+      },
+      {
+        "id": "badge",
+        "type": "text",
+        "label": "Badge",
+        "default": "SAVE 50%"
+      },
+      {
+        "id": "old_price",
+        "type": "text",
+        "label": "Old price",
+        "info": "Rendered from the plan's product bundle; typed by hand it can drift from the checkout price.",
+        "default": "{{ product.currency_symbol }}{{ product.price | times: 2 | ceil_99 }}"
+      },
+      {
+        "id": "price",
+        "type": "text",
+        "label": "Price",
+        "info": "Rendered from the plan's product bundle; typed by hand it can drift from the checkout price.",
+        "default": "{{ product.formatted_price }}"
+      },
+      {
+        "id": "unit_price",
+        "type": "text",
+        "label": "Unit price",
+        "info": "Rendered from the plan's product bundle; typed by hand it can drift from the checkout price.",
+        "default": "{{ product.formatted_daily_price }}"
+      },
+      {
+        "id": "unit_label",
+        "type": "text",
+        "label": "Unit label",
+        "default": "per day"
+      },
+      {
+        "id": "summary",
+        "type": "textarea",
+        "label": "Summary",
+        "default": "{% if product.intro_units_count %}Free until {{ today | add_days: product.intro_units_count }}, then {{ product.formatted_price }} / {{ product.duration_noun }}.{% else %}{{ product.formatted_price }} / {{ product.duration_noun }}.{% endif %} Cancel anytime."
+      },
+      {
+        "id": "cta",
+        "type": "text",
+        "label": "Button",
+        "default": "{% if product.intro_units_count %}Start your free trial{% else %}Continue{% endif %}"
+      }
+    ]
+  },
+  {
+    "name": "Plan settings",
+    "slug": "plans_settings",
+    "fields": [
+      {
+        "id": "default_plan",
+        "type": "number",
+        "label": "Default plan",
+        "default": 1
+      }
+    ]
+  },
+  {
+    "name": "Guarantee",
+    "slug": "guarantee",
+    "fields": [
+      {
+        "id": "line",
+        "type": "text",
+        "label": "Line",
+        "default": "30-day money-back guarantee"
+      },
+      {
+        "id": "image",
+        "type": "image",
+        "label": "Image",
+        "default": "https://framerusercontent.com/images/Omqgwjugy4PvYXMlCorLnyntUeE.png"
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "100% Money-Back Guarantee"
+      },
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Text",
+        "default": "We believe Packy will make tracking effortless. If you don't see the value within 30 days, contact support and we'll refund you in full."
+      }
+    ]
+  },
+  {
+    "name": "Trust line",
+    "slug": "trust",
+    "fields": [
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Text",
+        "default": "Secure payment · Cancel anytime"
+      }
+    ]
+  },
+  {
+    "name": "Reviews section",
+    "slug": "reviews_settings",
+    "fields": [
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Loved by 1M+ users"
+      }
+    ]
+  },
+  {
+    "name": "Reviews",
+    "slug": "reviews",
+    "collection": true,
+    "fields": [
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Finally, all my parcels in one place"
+      },
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Text",
+        "default": "I order from a dozen stores and Packy picks up every tracking number automatically. Notifications are instant."
+      },
+      {
+        "id": "author",
+        "type": "text",
+        "label": "Author",
+        "default": "Emily R."
+      }
+    ]
+  },
+  {
+    "name": "Theme",
+    "slug": "theme",
+    "fields": [
+      {
+        "id": "font",
+        "type": "font",
+        "label": "Font",
+        "default": "Montserrat"
+      },
+      {
+        "id": "radius",
+        "type": "number",
+        "label": "Radius",
+        "default": 16
+      }
+    ]
+  },
+  {
+    "name": "Colors",
+    "slug": "colors",
+    "fields": [
+      {
+        "id": "background",
+        "type": "color",
+        "label": "Background",
+        "default": "#FFFDFB"
+      },
+      {
+        "id": "surface",
+        "type": "color",
+        "label": "Surface",
+        "default": "#FFFFFF"
+      },
+      {
+        "id": "text",
+        "type": "color",
+        "label": "Text",
+        "default": "#212121"
+      },
+      {
+        "id": "accent",
+        "type": "color",
+        "label": "Accent",
+        "default": "#FB6514"
+      },
+      {
+        "id": "on_accent",
+        "type": "color",
+        "label": "On accent",
+        "default": "#FFFFFF"
+      },
+      {
+        "id": "button",
+        "type": "color",
+        "label": "Button",
+        "default": "#12B76A"
+      },
+      {
+        "id": "on_button",
+        "type": "color",
+        "label": "On button",
+        "default": "#FFFFFF"
+      },
+      {
+        "id": "star",
+        "type": "color",
+        "label": "Star",
+        "default": "#FFB21E"
+      }
+    ]
+  },
+  {
+    "name": "Payment",
+    "slug": "payment",
+    "fields": [
+      {
+        "id": "layout",
+        "type": "select",
+        "label": "Payment layout",
+        "info": "Without Apple Pay or Google Pay on the buyer's device, every layout shows the card form.",
+        "options": [
+          {
+            "name": "All in one",
+            "value": "wallet_card_inline"
+          },
+          {
+            "name": "Wallet only",
+            "value": "wallet"
+          },
+          {
+            "name": "Wallet + card link",
+            "value": "wallet_card_link"
+          },
+          {
+            "name": "Wallet + card on tap",
+            "value": "wallet_card_on_tap"
+          }
+        ],
+        "default": "wallet_card_inline"
+      },
+      {
+        "id": "card_link",
+        "type": "text",
+        "label": "Card link",
+        "default": "Pay with card"
+      },
+      {
+        "id": "divider",
+        "type": "text",
+        "label": "Divider",
+        "default": "or"
+      },
+      {
+        "id": "provider_stripe",
+        "type": "text",
+        "label": "Stripe option",
+        "default": "Card"
+      },
+      {
+        "id": "provider_paddle",
+        "type": "text",
+        "label": "Paddle option",
+        "default": "Other methods"
+      },
+      {
+        "id": "email_placeholder",
+        "type": "text",
+        "label": "Email placeholder",
+        "default": "Email"
+      },
+      {
+        "id": "processing",
+        "type": "text",
+        "label": "Processing",
+        "default": "Processing…"
+      }
+    ]
+  },
+  {
+    "name": "Errors",
+    "slug": "errors",
+    "fields": [
+      {
+        "id": "incomplete",
+        "type": "text",
+        "label": "Incomplete card",
+        "default": "Enter your full card details."
+      },
+      {
+        "id": "declined",
+        "type": "text",
+        "label": "Declined",
+        "default": "Your card was declined. Try another card."
+      },
+      {
+        "id": "generic",
+        "type": "text",
+        "label": "Generic",
+        "default": "Something went wrong. Please try again."
+      },
+      {
+        "id": "email",
+        "type": "text",
+        "label": "Invalid email",
+        "default": "Enter a valid email."
+      },
+      {
+        "id": "reload",
+        "type": "text",
+        "label": "Reload the page",
+        "default": "Payment settings have changed. Reload the page."
+      }
+    ]
+  },
+  {
+    "name": "Success page",
+    "slug": "success_page",
+    "fields": [
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Welcome to Packy PRO!"
+      },
+      {
+        "id": "subtitle",
+        "type": "textarea",
+        "label": "Subtitle",
+        "default": "Your subscription is active."
+      },
+      {
+        "id": "button",
+        "type": "text",
+        "label": "Return button",
+        "default": "Back to the app"
+      },
+      {
+        "id": "no_return_text",
+        "type": "textarea",
+        "label": "Text without a return link",
+        "default": "Go back to the app to start using your subscription."
+      }
+    ]
+  },
+  {
+    "name": "Legal and links",
+    "slug": "legal",
+    "fields": [
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Legal text",
+        "default": "By continuing you agree that your subscription renews automatically at the price shown until you cancel in the app settings."
+      },
+      {
+        "id": "terms_title",
+        "type": "text",
+        "label": "Terms title",
+        "default": "Terms of Use"
+      },
+      {
+        "id": "terms_url",
+        "type": "url",
+        "label": "Terms URL",
+        "default": "https://packyapp.io/terms-of-use"
+      },
+      {
+        "id": "privacy_title",
+        "type": "text",
+        "label": "Privacy title",
+        "default": "Privacy Policy"
+      },
+      {
+        "id": "privacy_url",
+        "type": "url",
+        "label": "Privacy URL",
+        "default": "https://packyapp.io/privacy-policy"
+      }
+    ]
+  }
+]

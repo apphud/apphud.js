@@ -1,0 +1,389 @@
+[
+  {
+    "name": "Header",
+    "slug": "header",
+    "fields": [
+      {
+        "id": "app_icon",
+        "type": "image",
+        "label": "App icon",
+        "default": "https://framerusercontent.com/images/FaKbf5ahFHSx51du4GFfGSiJKow.jpg?width=128&height=128"
+      },
+      {
+        "id": "brand",
+        "type": "text",
+        "label": "Brand",
+        "default": "AYA — AI Baby Assistant"
+      },
+      {
+        "id": "title",
+        "type": "textarea",
+        "label": "Title",
+        "default": "Select your payment method"
+      }
+    ]
+  },
+  {
+    "name": "Plans",
+    "slug": "plans",
+    "collection": true,
+    "fields": [
+      {
+        "id": "product",
+        "type": "web_product",
+        "label": "Product",
+        "default": {
+          "bundle_id": ""
+        }
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "Yearly plan"
+      },
+      {
+        "id": "badge",
+        "type": "text",
+        "label": "Badge",
+        "default": "−50%"
+      },
+      {
+        "id": "offer_title",
+        "type": "text",
+        "label": "Offer title",
+        "default": "Personalized Plan"
+      },
+      {
+        "id": "price",
+        "type": "text",
+        "label": "Price",
+        "info": "Rendered from the plan's product bundle; typed by hand it can drift from the checkout price.",
+        "default": "{{ product.formatted_price }}"
+      },
+      {
+        "id": "discount_title",
+        "type": "text",
+        "label": "Discount title",
+        "default": "Introductory offer discount"
+      },
+      {
+        "id": "discount",
+        "type": "text",
+        "label": "Discount",
+        "info": "Typed by hand: keep it in line with the checkout price of this plan's bundle.",
+        "default": "−$30.00"
+      },
+      {
+        "id": "old_price",
+        "type": "text",
+        "label": "Old price",
+        "info": "Rendered from the plan's product bundle; typed by hand it can drift from the checkout price.",
+        "default": "{{ product.formatted_price }}"
+      },
+      {
+        "id": "total",
+        "type": "text",
+        "label": "Total",
+        "info": "Typed by hand: keep it in line with the checkout price of this plan's bundle.",
+        "default": "$29.99"
+      },
+      {
+        "id": "summary",
+        "type": "textarea",
+        "label": "Summary",
+        "info": "Typed by hand: keep it in line with the checkout price of this plan's bundle.",
+        "default": "$29.99 for the first year, then {{ product.formatted_price }} / {{ product.duration_noun }}. Cancel anytime."
+      },
+      {
+        "id": "cta",
+        "type": "text",
+        "label": "Button",
+        "default": "Get my plan"
+      }
+    ]
+  },
+  {
+    "name": "Plan settings",
+    "slug": "plans_settings",
+    "fields": [
+      {
+        "id": "default_plan",
+        "type": "number",
+        "label": "Default plan",
+        "default": 1
+      }
+    ]
+  },
+  {
+    "name": "Offer",
+    "slug": "offer",
+    "fields": [
+      {
+        "id": "image",
+        "type": "image",
+        "label": "Image",
+        "default": "https://framerusercontent.com/images/cFUazfHAFg97qEbdFaQtoXsvzFI.jpg?width=780&height=510"
+      },
+      {
+        "id": "total_title",
+        "type": "text",
+        "label": "Total title",
+        "default": "Total"
+      }
+    ]
+  },
+  {
+    "name": "Trust line",
+    "slug": "trust",
+    "fields": [
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Text",
+        "default": "All transactions are fully protected with advanced encryption and PCI-DSS compliant processing, ensuring your personal and payment information remains secure throughout your purchase."
+      }
+    ]
+  },
+  {
+    "name": "Theme",
+    "slug": "theme",
+    "fields": [
+      {
+        "id": "font",
+        "type": "font",
+        "label": "Font",
+        "default": "Inter"
+      },
+      {
+        "id": "heading_font",
+        "type": "font",
+        "label": "Heading font",
+        "default": "Manrope"
+      },
+      {
+        "id": "radius",
+        "type": "number",
+        "label": "Radius",
+        "default": 12
+      }
+    ]
+  },
+  {
+    "name": "Colors",
+    "slug": "colors",
+    "fields": [
+      {
+        "id": "background",
+        "type": "color",
+        "label": "Background",
+        "default": "#FFFFFF"
+      },
+      {
+        "id": "surface",
+        "type": "color",
+        "label": "Surface",
+        "default": "#FFFFFF"
+      },
+      {
+        "id": "text",
+        "type": "color",
+        "label": "Text",
+        "default": "#101828"
+      },
+      {
+        "id": "accent",
+        "type": "color",
+        "label": "Accent",
+        "default": "#8955FF"
+      },
+      {
+        "id": "button",
+        "type": "color",
+        "label": "Button",
+        "default": "#344054"
+      },
+      {
+        "id": "on_button",
+        "type": "color",
+        "label": "On button",
+        "default": "#FFFFFF"
+      },
+      {
+        "id": "price_new",
+        "type": "color",
+        "label": "New price",
+        "default": "#F2303F"
+      }
+    ]
+  },
+  {
+    "name": "Payment",
+    "slug": "payment",
+    "fields": [
+      {
+        "id": "layout",
+        "type": "select",
+        "label": "Payment layout",
+        "info": "Without Apple Pay or Google Pay on the buyer's device, every layout shows the card form.",
+        "options": [
+          {
+            "name": "All in one",
+            "value": "wallet_card_inline"
+          },
+          {
+            "name": "Wallet only",
+            "value": "wallet"
+          },
+          {
+            "name": "Wallet + card link",
+            "value": "wallet_card_link"
+          },
+          {
+            "name": "Wallet + card on tap",
+            "value": "wallet_card_on_tap"
+          }
+        ],
+        "default": "wallet_card_inline"
+      },
+      {
+        "id": "card_link",
+        "type": "text",
+        "label": "Card link",
+        "default": "Pay with card"
+      },
+      {
+        "id": "divider",
+        "type": "text",
+        "label": "Divider",
+        "default": "or"
+      },
+      {
+        "id": "provider_stripe",
+        "type": "text",
+        "label": "Stripe option",
+        "default": "Card"
+      },
+      {
+        "id": "provider_paddle",
+        "type": "text",
+        "label": "Paddle option",
+        "default": "Other methods"
+      },
+      {
+        "id": "email_placeholder",
+        "type": "text",
+        "label": "Email placeholder",
+        "default": "Email"
+      },
+      {
+        "id": "processing",
+        "type": "text",
+        "label": "Processing",
+        "default": "Processing…"
+      }
+    ]
+  },
+  {
+    "name": "Errors",
+    "slug": "errors",
+    "fields": [
+      {
+        "id": "incomplete",
+        "type": "text",
+        "label": "Incomplete card",
+        "default": "Enter your full card details."
+      },
+      {
+        "id": "declined",
+        "type": "text",
+        "label": "Declined",
+        "default": "Your card was declined. Try another card."
+      },
+      {
+        "id": "generic",
+        "type": "text",
+        "label": "Generic",
+        "default": "Something went wrong. Please try again."
+      },
+      {
+        "id": "email",
+        "type": "text",
+        "label": "Invalid email",
+        "default": "Enter a valid email."
+      },
+      {
+        "id": "reload",
+        "type": "text",
+        "label": "Reload the page",
+        "default": "Payment settings have changed. Reload the page."
+      }
+    ]
+  },
+  {
+    "name": "Success page",
+    "slug": "success_page",
+    "fields": [
+      {
+        "id": "title",
+        "type": "text",
+        "label": "Title",
+        "default": "You're all set!"
+      },
+      {
+        "id": "subtitle",
+        "type": "textarea",
+        "label": "Subtitle",
+        "default": "Your subscription is active."
+      },
+      {
+        "id": "button",
+        "type": "text",
+        "label": "Return button",
+        "default": "Back to the app"
+      },
+      {
+        "id": "no_return_text",
+        "type": "textarea",
+        "label": "Text without a return link",
+        "default": "Go back to the app to start using your subscription."
+      }
+    ]
+  },
+  {
+    "name": "Legal and links",
+    "slug": "legal",
+    "fields": [
+      {
+        "id": "text",
+        "type": "textarea",
+        "label": "Legal text",
+        "default": ""
+      },
+      {
+        "id": "terms_title",
+        "type": "text",
+        "label": "Terms title",
+        "default": "Terms of Use"
+      },
+      {
+        "id": "terms_url",
+        "type": "url",
+        "label": "Terms URL",
+        "default": "https://web.cryanalyzer.com/terms"
+      },
+      {
+        "id": "privacy_title",
+        "type": "text",
+        "label": "Privacy title",
+        "default": "Privacy Policy"
+      },
+      {
+        "id": "privacy_url",
+        "type": "url",
+        "label": "Privacy URL",
+        "default": "https://web.cryanalyzer.com/privacy"
+      }
+    ]
+  }
+]
